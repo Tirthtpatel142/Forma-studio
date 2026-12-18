@@ -21,30 +21,49 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Unpack forma-studio.zip if present
+        run: |
+          if [ -f forma-studio.zip ]; then
+            unzip -q -o forma-studio.zip -d _zip_tmp
+            rm -rf _zip_tmp/.aistudio _zip_tmp/__MACOSX _zip_tmp/.git _zip_tmp/.github
+            cp -rf _zip_tmp/. .
+            rm -rf _zip_tmp
+          fi
+
+      - name: Verify src folder exists
+        run: |
+          if [ ! -d src ]; then
+            echo "ERROR: src folder is missing. Upload forma-studio.zip or the src folder first."
+            exit 1
+          fi
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: "20"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
 
       - name: Install dependencies
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          else
-            npm install
-          fi
+        run: bun install
 
       - name: Build Forma Studio
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           VITE_GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: npm run build
+        run: bunx vite build --base=./
 
-      - name: Add SPA fallback for client-side routing
+      - name: Prepare GitHub Pages output
         run: |
+          ls -la dist
           if [ -f dist/index.html ]; then
             cp dist/index.html dist/404.html
+          else
+            echo "ERROR: dist/index.html was not created."
+            exit 1
           fi
+          touch dist/.nojekyll
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
