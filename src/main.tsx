@@ -1,8 +1,9 @@
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import { detectCapacitorNative } from './utils/platformRuntime';
 
-if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+if (typeof window !== 'undefined' && 'serviceWorker' in navigator && !detectCapacitorNative()) {
   window.addEventListener('load', () => {
     const emitUpdateAvailable = (waitingWorker: ServiceWorker) => {
       window.dispatchEvent(

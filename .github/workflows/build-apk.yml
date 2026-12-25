@@ -1,16 +1,17 @@
-name: Build & Publish FileWorks Android APK (TWA)
+name: Build & Publish FileWorks Standalone Android APK (Capacitor)
 
 on:
   push:
     branches: ["main"]
     paths:
-      - "android-twa/**"
-      - "public/manifest.webmanifest"
-      - "public/.well-known/assetlinks.json"
-      - "public/icons/**"
-      - "public/favicon.svg"
       - "src/**"
       - "index.html"
+      - "public/icons/**"
+      - "public/manifest.webmanifest"
+      - "capacitor.config.json"
+      - "package.json"
+      - "bun.lock"
+      - "scripts/configure-capacitor-android.py"
       - ".github/workflows/build-apk.yml"
   workflow_dispatch:
 
@@ -18,11 +19,11 @@ permissions:
   contents: write
 
 concurrency:
-  group: "android-twa-apk"
+  group: "capacitor-android-apk"
   cancel-in-progress: true
 
 jobs:
-  build-twa-apk:
+  build-capacitor-apk:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -33,13 +34,16 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Setup JDK 17
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Setup JDK 21 (Required by Capacitor 7 Android Gradle)
         uses: actions/setup-java@v4
         with:
           distribution: "temurin"
-          java-version: "17"
+          java-version: "21"
 
-      - name: Install Android Build Tools & Platform
+      - name: Install Android Build Tools & Platform SDK
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           mkdir -p "$SDK_ROOT"
@@ -48,7 +52,7 @@ jobs:
 
           SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -type f -name "sdkmanager" 2>/dev/null | sort -V | tail -n 1 || true)
           if [ -z "$SDKMANAGER" ]; then
-            echo "Android cmdline-tools not found under $SDK_ROOT; downloading latest commandlinetools..."
+            echo "Android cmdline-tools not found under $SDK_ROOT; downloading..."
             mkdir -p "$SDK_ROOT/cmdline-tools"
             curl -sSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o /tmp/cmdline-tools.zip
             unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-unpack
@@ -58,134 +62,73 @@ jobs:
             SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           fi
 
-          echo "Using sdkmanager: $SDKMANAGER"
-          # @bubblewrap/core AndroidSdkTools.validatePath checks for $ANDROID_HOME/tools or $ANDROID_HOME/bin
-          if [ ! -e "$SDK_ROOT/bin" ] && [ ! -e "$SDK_ROOT/tools" ]; then
-            ln -sfn "$(dirname "$SDKMANAGER")" "$SDK_ROOT/bin" 2>/dev/null || sudo ln -sfn "$(dirname "$SDKMANAGER")" "$SDK_ROOT/bin"
-          fi
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
 
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-36" "platforms;android-34" "build-tools;36.1.0" "build-tools;34.0.0"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Install Bubblewrap CLI
-        run: npm install -g @bubblewrap/cli
-
-      - name: Configure Bubblewrap Environment & Keystore
+      - name: Install JS Dependencies & Python Pillow
         run: |
-          mkdir -p ~/.bubblewrap android-twa
-          cat <<EOF > ~/.bubblewrap/config.json
-          {
-            "jdkPath": "${JAVA_HOME}",
-            "androidSdkPath": "${ANDROID_HOME}"
-          }
-          EOF
+          bun install
+          if ! python3 -c "import PIL" 2>/dev/null; then
+            python3 -m pip install --quiet pillow || (sudo apt-get update && sudo apt-get install -y python3-pil)
+          fi
+
+      - name: Build Offline Relative Web Bundle (dist/)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          VITE_GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: bunx vite build --base=./
+
+      - name: Generate Capacitor Android Project & Sync Offline Assets
+        run: |
+          rm -rf android
+          npx cap add android
+          npx cap sync android
+          python3 scripts/configure-capacitor-android.py
+
+      - name: Build Release APK via Gradle
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Align, Sign (v1/v2/v3) & Verify Release APK (forma-studio.apk)
+        run: |
+          mkdir -p apk-dist android/signing
+          RAW_APK=$(find android/app/build/outputs/apk/release -type f -name "*.apk" | head -n 1 || true)
+          echo "Raw Gradle APK source: $RAW_APK"
+          test -s "$RAW_APK"
 
           if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
-            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > android-twa/android.keystore
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > android/signing/release.keystore
             KEY_ALIAS="${{ secrets.ANDROID_KEY_ALIAS }}"
             STORE_PASS="${{ secrets.ANDROID_KEYSTORE_PASSWORD }}"
             KEY_PASS="${{ secrets.ANDROID_KEY_PASSWORD }}"
           else
-            echo "Using generated CI release keystore (set ANDROID_KEYSTORE_BASE64 secret for your private Play Store key)."
+            echo "Generating release signing keystore (set ANDROID_KEYSTORE_BASE64 secret for your private Play Store key)."
             KEY_ALIAS="fileworks"
-            STORE_PASS="fileworks_ci_keystore"
-            KEY_PASS="fileworks_ci_keystore"
-            rm -f android-twa/android.keystore
+            STORE_PASS="fileworks_release_keystore"
+            KEY_PASS="fileworks_release_keystore"
+            rm -f android/signing/release.keystore
             keytool -genkeypair -noprompt \
               -dname "CN=FileWorks, OU=Mobile, O=FileWorks, L=Remote, ST=CA, C=US" \
               -alias "$KEY_ALIAS" \
-              -keystore android-twa/android.keystore \
+              -keystore android/signing/release.keystore \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -storepass "$STORE_PASS" -keypass "$KEY_PASS"
           fi
 
           SHA256_FINGERPRINT=$(keytool -list -v \
-            -keystore android-twa/android.keystore \
+            -keystore android/signing/release.keystore \
             -alias "$KEY_ALIAS" \
             -storepass "$STORE_PASS" 2>/dev/null \
             | awk '/SHA256:/ {print $2; exit}')
-
-          echo "TWA_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
-          echo "TWA_STORE_PASS=$STORE_PASS" >> "$GITHUB_ENV"
-          echo "TWA_KEY_PASS=$KEY_PASS" >> "$GITHUB_ENV"
-          echo "TWA_SHA256=$SHA256_FINGERPRINT" >> "$GITHUB_ENV"
           echo "APK Signing SHA-256: $SHA256_FINGERPRINT"
+          echo "APK_SHA256=$SHA256_FINGERPRINT" >> "$GITHUB_ENV"
 
-      - name: Generate & Build True TWA Android Project
-        working-directory: android-twa
-        run: |
-          # Serve local ../public icons & manifest so Bubblewrap embeds exact icons from this commit deterministically
-          python3 -m http.server 4173 --directory ../public > /tmp/local_icons.log 2>&1 &
-          LOCAL_SERVER_PID=$!
-          trap 'kill "$LOCAL_SERVER_PID" >/dev/null 2>&1 || true' EXIT
-
-          for i in $(seq 1 20); do
-            if curl -sf "http://127.0.0.1:4173/icons/icon-512.png" > /dev/null; then
-              break
-            fi
-            sleep 0.25
-          done
-
-          node -e "
-            const fs = require('fs');
-            const m = JSON.parse(fs.readFileSync('twa-manifest.json', 'utf8'));
-            m.host = 'tirthtpatel142.github.io';
-            m.startUrl = '/Forma-studio/?source=twa';
-            m.fullScopeUrl = 'https://tirthtpatel142.github.io/Forma-studio/';
-            m.name = 'FileWorks';
-            m.launcherName = 'FileWorks';
-            m.packageId = 'app.fileworks.twa';
-            m.fallbackType = 'customtabs';
-            m.signingKey = { path: './android.keystore', alias: process.env.TWA_KEY_ALIAS };
-            const runNumber = Number(process.env.GITHUB_RUN_NUMBER || '1');
-            m.appVersionCode = Math.max(4, runNumber + 3);
-            m.appVersionName = '3.4.' + runNumber;
-            m.iconUrl = 'http://127.0.0.1:4173/icons/icon-512.png';
-            m.maskableIconUrl = 'http://127.0.0.1:4173/icons/icon-maskable-512.png';
-            m.monochromeIconUrl = 'http://127.0.0.1:4173/icons/icon-512.png';
-            m.webManifestUrl = 'http://127.0.0.1:4173/manifest.webmanifest';
-            if (Array.isArray(m.shortcuts)) {
-              m.shortcuts = m.shortcuts.map((s) => ({
-                ...s,
-                chosenIconUrl: 'http://127.0.0.1:4173/icons/icon-192.png',
-              }));
-            }
-            fs.writeFileSync('twa-manifest.json', JSON.stringify(m, null, 2));
-          "
-
-          yes | bubblewrap update --manifest="./twa-manifest.json" --skipVersionUpgrade
-
-          echo "=== Verifying Android 12+ Manifest & PNG Launcher Icons ==="
-          MANIFEST_PATH="app/src/main/AndroidManifest.xml"
-          test -f "$MANIFEST_PATH"
-          grep -q 'android:exported="true"' "$MANIFEST_PATH"
-          if find app/src/main/res -type f -name "*.svg" | grep -q .; then
-            echo "ERROR: Raw SVG found inside Android res/!"
-            exit 1
-          fi
-          find app/src/main/res -type f \( -name "*.png" -o -name "*.webp" \) | head -n 10
-          test "$(find app/src/main/res -type f -name "*.png" | wc -l)" -gt 0
-
-          export BUBBLEWRAP_KEYSTORE_PASSWORD="${{ env.TWA_STORE_PASS }}"
-          export BUBBLEWRAP_KEY_PASSWORD="${{ env.TWA_KEY_PASS }}"
-          yes | bubblewrap build \
-            --skipPwaValidation \
-            --signingKeyPath="./android.keystore" \
-            --signingKeyAlias="${{ env.TWA_KEY_ALIAS }}"
-
-      - name: Align, Sign (v1/v2/v3) & Verify Release APK (forma-studio.apk)
-        run: |
-          mkdir -p apk-dist
-          RAW_APK=$(find android-twa/app/build/outputs/apk/release -type f -name "*.apk" | head -n 1 || true)
-          if [ -z "$RAW_APK" ]; then
-            RAW_APK=$(find android-twa -maxdepth 1 -type f -name "app-release-unsigned*.apk" | head -n 1 || true)
-          fi
-          echo "Raw Gradle APK source: $RAW_APK"
-          test -s "$RAW_APK"
-
-          BUILD_TOOLS_DIR="$ANDROID_HOME/build-tools/36.1.0"
+          BUILD_TOOLS_DIR="$ANDROID_HOME/build-tools/35.0.0"
           if [ ! -d "$BUILD_TOOLS_DIR" ]; then
             BUILD_TOOLS_DIR=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
           fi
@@ -199,10 +142,10 @@ jobs:
 
           echo "=== 2. Signing APK with apksigner (v1 + v2 + v3) ==="
           "$APKSIGNER_BIN" sign \
-            --ks android-twa/android.keystore \
-            --ks-key-alias "${{ env.TWA_KEY_ALIAS }}" \
-            --ks-pass "pass:${{ env.TWA_STORE_PASS }}" \
-            --key-pass "pass:${{ env.TWA_KEY_PASS }}" \
+            --ks android/signing/release.keystore \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass "pass:$STORE_PASS" \
+            --key-pass "pass:$KEY_PASS" \
             --v1-signing-enabled true \
             --v2-signing-enabled true \
             --v3-signing-enabled true \
@@ -235,15 +178,15 @@ jobs:
         with:
           tag_name: latest
           target_commitish: ${{ github.sha }}
-          name: FileWorks Android APK (Auto-Updated True TWA)
+          name: FileWorks Offline Standalone Android APK
           body: |
-            Always up-to-date **True Trusted Web Activity (TWA)** Android APK for **FileWorks**.
+            Always up-to-date **Standalone Offline Capacitor Android APK** for **FileWorks** (runs natively inside an isolated offline Android app window with zero Chrome browser launch).
 
             - **Direct Latest Download:** `forma-studio.apk`
-            - **Website URL (100% Identical UI & Chrome Shared Login Session):** https://tirthtpatel142.github.io/Forma-studio/
-            - **Signing SHA-256 Fingerprint for `public/.well-known/assetlinks.json`:**
+            - **App Package ID:** `app.fileworks.twa`
+            - **Signing SHA-256 Fingerprint:**
             ```
-            ${{ env.TWA_SHA256 }}
+            ${{ env.APK_SHA256 }}
             ```
           files: apk-dist/forma-studio.apk
           make_latest: true

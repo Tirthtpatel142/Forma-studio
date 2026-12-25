@@ -1,0 +1,15 @@
+{
+  "appId": "app.fileworks.twa",
+  "appName": "FileWorks",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#070B14",
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  }
+}

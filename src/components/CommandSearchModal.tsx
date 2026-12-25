@@ -170,7 +170,7 @@ export const CommandSearchModal: React.FC<CommandSearchModalProps> = ({
           transition={{ duration: 0.18 }}
           onWheel={(e) => e.stopPropagation()}
           onTouchMove={(e) => e.preventDefault()}
-          className="fixed inset-0 z-50 flex items-start justify-center pt-10 sm:pt-16 px-3 sm:px-4 bg-slate-950/65 backdrop-blur-md scroll-lock-backdrop"
+          className="fixed inset-0 z-50 flex items-start justify-center pt-10 sm:pt-16 px-3 sm:px-4 bg-slate-950/65 backdrop-blur-[2px] scroll-lock-backdrop"
           role="dialog"
           aria-modal="true"
           aria-label="Global Studio Command Palette"

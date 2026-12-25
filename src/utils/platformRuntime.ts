@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 
-export type StudioPlatformMode = 'twa' | 'pwa' | 'web';
+export type StudioPlatformMode = 'apk' | 'twa' | 'pwa' | 'web';
 export type ThemeMode = 'light' | 'dark' | 'system';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -31,8 +31,32 @@ export interface ApkReleaseResolution {
   message: string;
 }
 
+export function detectCapacitorNative(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const cap = (
+      window as unknown as {
+        Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string };
+      }
+    ).Capacitor;
+    if (cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform()) {
+      return true;
+    }
+    if (typeof window.location !== 'undefined' && window.location.protocol === 'capacitor:') {
+      return true;
+    }
+  } catch {
+    // ignore Capacitor detection errors
+  }
+  return false;
+}
+
 export function detectPlatformMode(): StudioPlatformMode {
   if (typeof window === 'undefined') return 'web';
+
+  if (detectCapacitorNative()) {
+    return 'apk';
+  }
 
   let isStandalone = false;
   try {
@@ -179,7 +203,8 @@ export function usePwaInstall() {
     };
     const onAppInstalled = () => {
       setDeferredPrompt(null);
-      setPlatformMode(detectPlatformMode() === 'twa' ? 'twa' : 'pwa');
+      const current = detectPlatformMode();
+      setPlatformMode(current === 'apk' || current === 'twa' ? current : 'pwa');
     };
 
     window.addEventListener('beforeinstallprompt', onBeforeInstall);
@@ -191,7 +216,7 @@ export function usePwaInstall() {
   }, []);
 
   const triggerInstall = useCallback(async (): Promise<'accepted' | 'dismissed' | 'manual-ios' | 'unavailable'> => {
-    if (platformMode === 'pwa' || platformMode === 'twa') {
+    if (platformMode === 'apk' || platformMode === 'pwa' || platformMode === 'twa') {
       return 'unavailable';
     }
     if (deferredPrompt) {
@@ -211,8 +236,9 @@ export function usePwaInstall() {
 
   return {
     platformMode,
+    isApk: platformMode === 'apk',
     isTwa: platformMode === 'twa',
-    isPwaInstalled: platformMode === 'pwa' || platformMode === 'twa',
+    isPwaInstalled: platformMode === 'apk' || platformMode === 'pwa' || platformMode === 'twa',
     canPromptNativeInstall: Boolean(deferredPrompt),
     isIos,
     triggerInstall,

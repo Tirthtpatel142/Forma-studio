@@ -720,7 +720,7 @@ export const ApkDownloadFallbackModal: React.FC<{
                 <AnimatedCircularIcon icon={Smartphone} tone="emerald" size="sm" />
                 <div>
                   <h2 className="text-sm font-bold text-slate-900 dark:text-white font-display">
-                    Android APK (True TWA)
+                    Android APK (Offline Standalone App)
                   </h2>
                   <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                     Latest GitHub Release Asset
@@ -748,7 +748,7 @@ export const ApkDownloadFallbackModal: React.FC<{
                   </div>
                   <p className="text-[11px] text-amber-800/90 dark:text-amber-200/90">
                     {resolution?.message ||
-                      'Push the latest commits to main or trigger the Android TWA workflow in GitHub Actions so GitHub publishes forma-studio.apk under Releases (latest).'}
+                      'Push the latest commits to main or trigger the Android APK workflow in GitHub Actions so GitHub publishes forma-studio.apk under Releases (latest).'}
                   </p>
                 </div>
               </div>

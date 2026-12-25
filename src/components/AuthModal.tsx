@@ -1078,16 +1078,16 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
         className="pointer-events-none absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-white/30 dark:via-blue-400/15 to-transparent skew-x-[-18deg] z-30"
       />
 
-      {/* Smooth "Please wait..." -> "You are in" Overlay Morph */}
+      {/* Smooth "Please wait..." -> "You are in" Overlay Morph (GPU opacity-only) */}
       <AnimatePresence>
         {authStage !== 'idle' && (
           <motion.div
             key={authStage}
-            initial={{ opacity: 0, backdropFilter: 'blur(0px)' }}
-            animate={{ opacity: 1, backdropFilter: 'blur(14px)' }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.22 }}
-            className="absolute inset-0 z-40 bg-white/85 dark:bg-slate-950/88 flex flex-col items-center justify-center gap-3 p-6 text-center"
+            transition={{ duration: 0.18 }}
+            className="absolute inset-0 z-40 bg-white/92 dark:bg-slate-950/92 backdrop-blur-sm flex flex-col items-center justify-center gap-3 p-6 text-center"
           >
             {authStage === 'waiting' ? (
               <>
@@ -1146,12 +1146,14 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
                   type="button"
                   onClick={() => handleTabSwitch('signin')}
                   aria-label="Back to Sign In"
-                  className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 flex items-center justify-center shrink-0 transition-colors"
+                  className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 border border-white/30 flex items-center justify-center shrink-0 transition-colors"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
               ) : (
-                <FileWorksLogo size="sm" animateEntrance />
+                <span data-reveal-emblem="auth-mobile" className="inline-flex shrink-0">
+                  <FileWorksLogo size="sm" animateEntrance />
+                </span>
               )}
               <div className="min-w-0">
                 <div className="text-[10px] font-mono uppercase tracking-wider text-blue-100/90">
@@ -1169,7 +1171,7 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
           </div>
 
           {(!isTwaRuntime || showDirectFormInTwa) && activeTab !== 'forgot' && (
-            <div className="relative z-10 grid grid-cols-2 gap-1 p-1 mt-3 rounded-full bg-slate-950/25 border border-white/20 backdrop-blur-md">
+            <div className="relative z-10 grid grid-cols-2 gap-1 p-1 mt-3 rounded-full bg-slate-950/25 border border-white/20">
               <button
                 type="button"
                 onClick={() => handleTabSwitch('signin')}
@@ -1209,9 +1211,9 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
         {/* Rising Liquid-Glass Form Sheet */}
         <motion.div
           key={`${activeTab}-mobile`}
-          initial={{ opacity: 0, y: 10 }}
+          initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
           className="p-4 sm:p-5 space-y-2.5"
         >
           {renderFeedbackAlerts()}
@@ -1228,9 +1230,9 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
           {/* Left Form Slot: Sign In / Forgot Password */}
           <div
             aria-hidden={activeTab === 'signup'}
-            className={`p-6 lg:p-7 flex flex-col justify-center transition-all duration-300 ${
+            className={`p-6 lg:p-7 flex flex-col justify-center transition-[opacity,transform] duration-250 ease-out ${
               activeTab === 'signup'
-                ? 'opacity-0 pointer-events-none -translate-x-4 blur-[2px]'
+                ? 'opacity-0 pointer-events-none -translate-x-4'
                 : 'opacity-100 translate-x-0'
             }`}
           >
@@ -1257,9 +1259,9 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
           {/* Right Form Slot: Create Account */}
           <div
             aria-hidden={activeTab !== 'signup'}
-            className={`p-6 lg:p-7 flex flex-col justify-center transition-all duration-300 ${
+            className={`p-6 lg:p-7 flex flex-col justify-center transition-[opacity,transform] duration-250 ease-out ${
               activeTab !== 'signup'
-                ? 'opacity-0 pointer-events-none translate-x-4 blur-[2px]'
+                ? 'opacity-0 pointer-events-none translate-x-4'
                 : 'opacity-100 translate-x-0'
             }`}
           >
@@ -1285,27 +1287,33 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
           <motion.div
             initial={false}
             animate={{ x: activeTab === 'signup' ? '0%' : '100%' }}
-            transition={{ type: 'spring', stiffness: 310, damping: 31, mass: 0.92 }}
-            className="absolute inset-y-0 left-0 w-1/2 z-20 overflow-hidden bg-gradient-to-br from-blue-600/95 via-indigo-600/95 to-slate-900/95 dark:from-blue-700/90 dark:via-indigo-700/90 dark:to-slate-950/95 backdrop-blur-xl text-white border-x border-white/25 dark:border-blue-400/20 shadow-2xl flex flex-col items-center justify-center p-8 text-center"
+            transition={{ type: 'spring', stiffness: 320, damping: 32, mass: 0.9 }}
+            className="gpu-composited will-change-transform absolute inset-y-0 left-0 w-1/2 z-20 overflow-hidden bg-gradient-to-br from-blue-600/95 via-indigo-600/95 to-slate-900/95 dark:from-blue-700/92 dark:via-indigo-700/92 dark:to-slate-950/95 text-white border-x border-white/25 dark:border-blue-400/20 shadow-2xl flex flex-col items-center justify-center p-8 text-center"
           >
             <FlowingLiquidWavesSvg subtle />
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -top-16 -right-12 w-52 h-52 rounded-full bg-sky-300/20 blur-3xl"
+              className="pointer-events-none absolute -top-16 -right-12 w-52 h-52 rounded-full"
+              style={{
+                background: 'radial-gradient(circle, rgba(125,211,252,0.22) 0%, transparent 70%)',
+              }}
             />
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -bottom-16 -left-12 w-52 h-52 rounded-full bg-indigo-400/20 blur-3xl"
+              className="pointer-events-none absolute -bottom-16 -left-12 w-52 h-52 rounded-full"
+              style={{
+                background: 'radial-gradient(circle, rgba(129,140,248,0.22) 0%, transparent 70%)',
+              }}
             />
 
             <AnimatePresence mode="wait">
               {activeTab === 'signup' ? (
                 <motion.div
                   key="overlay-welcome-back"
-                  initial={{ opacity: 0, x: -16, filter: 'blur(4px)' }}
-                  animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
-                  exit={{ opacity: 0, x: 14, filter: 'blur(4px)' }}
-                  transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                  initial={{ opacity: 0, x: -14 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: 12 }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                   className="relative z-10 max-w-xs space-y-4 flex flex-col items-center"
                 >
                   <FileWorksLogo size="xl" />
@@ -1320,7 +1328,7 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleTabSwitch('signin')}
-                    className="px-7 py-2 rounded-full border border-white/65 bg-white/12 hover:bg-white hover:text-blue-700 hover:-translate-y-0.5 text-xs font-bold tracking-wide transition-all backdrop-blur-md shadow-lg tactile-press"
+                    className="px-7 py-2 rounded-full border border-white/65 bg-white/15 hover:bg-white hover:text-blue-700 hover:-translate-y-0.5 text-xs font-bold tracking-wide transition-all shadow-lg tactile-press"
                   >
                     Sign In
                   </button>
@@ -1328,10 +1336,10 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
               ) : (
                 <motion.div
                   key="overlay-hello-friend"
-                  initial={{ opacity: 0, x: 16, filter: 'blur(4px)' }}
-                  animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
-                  exit={{ opacity: 0, x: -14, filter: 'blur(4px)' }}
-                  transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                  initial={{ opacity: 0, x: 14 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -12 }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                   className="relative z-10 max-w-xs space-y-4 flex flex-col items-center"
                 >
                   <FileWorksLogo size="xl" />
@@ -1346,7 +1354,7 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleTabSwitch('signup')}
-                    className="px-7 py-2 rounded-full border border-white/65 bg-white/12 hover:bg-white hover:text-blue-700 hover:-translate-y-0.5 text-xs font-bold tracking-wide transition-all backdrop-blur-md shadow-lg tactile-press"
+                    className="px-7 py-2 rounded-full border border-white/65 bg-white/15 hover:bg-white hover:text-blue-700 hover:-translate-y-0.5 text-xs font-bold tracking-wide transition-all shadow-lg tactile-press"
                   >
                     Sign Up
                   </button>
@@ -1364,7 +1372,7 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
       <div
         onWheel={(e) => e.stopPropagation()}
         onTouchMove={(e) => e.preventDefault()}
-        className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md scroll-lock-backdrop"
+        className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-[2px] scroll-lock-backdrop"
         role="dialog"
         aria-modal="true"
         aria-label="FileWorks Authentication"
@@ -1415,10 +1423,12 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
           <motion.div
             initial={{ opacity: 0, y: -8, scale: 0.94 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
             className="flex items-center gap-2.5 mb-3.5"
           >
-            <FileWorksLogo size="md" animateEntrance />
+            <span data-reveal-emblem="auth" className="inline-flex shrink-0">
+              <FileWorksLogo size="md" animateEntrance />
+            </span>
             <div>
               <div className="text-base sm:text-lg font-extrabold tracking-tight font-display text-slate-900 dark:text-white leading-none">
                 FileWorks

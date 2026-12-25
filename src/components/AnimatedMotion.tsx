@@ -316,14 +316,14 @@ export const LiquidThemeBubbleSwitch: React.FC<{
           >
             {isActive && (
               <motion.span
-                key={`${resolvedLayoutId}-${m.id}`}
+                key="theme-bubble-pill"
                 layoutId={resolvedLayoutId}
                 initial={false}
-                animate={{ scaleX: [1, 1.15, 1], scaleY: [1, 0.9, 1] }}
+                animate={{ scaleX: [1, 1.12, 1], scaleY: [1, 0.92, 1] }}
                 transition={{
-                  layout: { type: 'spring', stiffness: 460, damping: 26, mass: 0.78 },
-                  scaleX: { duration: 0.32, ease: 'easeOut' },
-                  scaleY: { duration: 0.32, ease: 'easeOut' },
+                  layout: { type: 'spring', stiffness: 480, damping: 30, mass: 0.78 },
+                  scaleX: { duration: 0.28, ease: 'easeOut' },
+                  scaleY: { duration: 0.28, ease: 'easeOut' },
                 }}
                 className={`absolute ${
                   variant === 'inline' ? '-inset-y-1 inset-x-0' : '-inset-y-1.5 -inset-x-0.5'
@@ -331,7 +331,7 @@ export const LiquidThemeBubbleSwitch: React.FC<{
               >
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute top-0.5 left-1.5 right-1.5 h-1.5 rounded-full bg-white/80 dark:bg-white/25 blur-[0.4px]"
+                  className="pointer-events-none absolute top-0.5 left-1.5 right-1.5 h-1.5 rounded-full bg-white/75 dark:bg-white/25"
                 />
               </motion.span>
             )}
@@ -392,6 +392,15 @@ export const LiquidGlassDock = <T extends string>({
   const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const touchStartXRef = useRef<number | null>(null);
   const isScrubbingRef = useRef<boolean>(false);
+  const desktopOriginXRef = useRef<number | null>(null);
+  const lastMoveRef = useRef<{ x: number; ts: number }>({ x: 0, ts: 0 });
+  const rapidDistanceRef = useRef<number>(0);
+  const crossedIdsRef = useRef<Set<string>>(new Set());
+  const scrubActiveRef = useRef<boolean>(false);
+  const suppressUntilRef = useRef<number>(0);
+  const rafPendingRef = useRef<number | null>(null);
+  const pendingClientXRef = useRef<number | null>(null);
+  const idleHideTimerRef = useRef<number | null>(null);
 
   const [waveState, setWaveState] = useState<{
     pointerX: number;
@@ -399,6 +408,55 @@ export const LiquidGlassDock = <T extends string>({
     tooltipX: number;
     dockWidth: number;
   } | null>(null);
+
+  const clearWaveAndTooltip = () => {
+    if (rafPendingRef.current !== null) {
+      window.cancelAnimationFrame(rafPendingRef.current);
+      rafPendingRef.current = null;
+    }
+    if (idleHideTimerRef.current !== null) {
+      window.clearTimeout(idleHideTimerRef.current);
+      idleHideTimerRef.current = null;
+    }
+    pendingClientXRef.current = null;
+    desktopOriginXRef.current = null;
+    rapidDistanceRef.current = 0;
+    crossedIdsRef.current.clear();
+    scrubActiveRef.current = false;
+    isScrubbingRef.current = false;
+    setWaveState(null);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (rafPendingRef.current !== null) window.cancelAnimationFrame(rafPendingRef.current);
+      if (idleHideTimerRef.current !== null) window.clearTimeout(idleHideTimerRef.current);
+    };
+  }, []);
+
+  const scheduleWaveUpdate = (clientX: number) => {
+    pendingClientXRef.current = clientX;
+    if (rafPendingRef.current !== null) return;
+    rafPendingRef.current = window.requestAnimationFrame(() => {
+      rafPendingRef.current = null;
+      const cx = pendingClientXRef.current;
+      if (cx === null || (!scrubActiveRef.current && !isScrubbingRef.current)) return;
+      const next = computeWaveFromClientX(cx);
+      if (next) {
+        setWaveState((prev) => {
+          if (
+            prev &&
+            prev.hoveredId === next.hoveredId &&
+            Math.abs(prev.tooltipX - next.tooltipX) < 3 &&
+            Math.abs(prev.pointerX - next.pointerX) < 3
+          ) {
+            return prev;
+          }
+          return next;
+        });
+      }
+    });
+  };
 
   const computeWaveFromClientX = (clientX: number) => {
     const dockEl = dockRef.current;
@@ -455,52 +513,93 @@ export const LiquidGlassDock = <T extends string>({
   return (
     <div
       ref={dockRef}
-      onMouseMove={(e) => {
-        const next = computeWaveFromClientX(e.clientX);
-        if (next) setWaveState(next);
+      onMouseDownCapture={() => {
+        suppressUntilRef.current = Date.now() + 340;
+        clearWaveAndTooltip();
       }}
-      onMouseLeave={() => setWaveState(null)}
+      onClickCapture={() => {
+        suppressUntilRef.current = Date.now() + 340;
+        clearWaveAndTooltip();
+      }}
+      onMouseMove={(e) => {
+        const now = performance.now();
+        if (Date.now() < suppressUntilRef.current) return;
+        const x = e.clientX;
+        const prev = lastMoveRef.current;
+        const dt = prev.ts > 0 ? now - prev.ts : 999;
+        const stepDx = prev.ts > 0 ? Math.abs(x - prev.x) : 0;
+        lastMoveRef.current = { x, ts: now };
+
+        if (desktopOriginXRef.current === null || dt > 180) {
+          desktopOriginXRef.current = x;
+          rapidDistanceRef.current = 0;
+          crossedIdsRef.current.clear();
+          scrubActiveRef.current = false;
+        } else {
+          rapidDistanceRef.current += stepDx;
+        }
+
+        const candidate = computeWaveFromClientX(x);
+        if (candidate) {
+          crossedIdsRef.current.add(String(candidate.hoveredId));
+        }
+
+        const isMouseDragging = (e.buttons & 1) === 1 && Math.abs(x - (desktopOriginXRef.current ?? x)) >= 20;
+        const isRapidMultiTabScrub =
+          crossedIdsRef.current.size >= 2 &&
+          rapidDistanceRef.current >= 24 &&
+          Math.abs(x - (desktopOriginXRef.current ?? x)) >= 22;
+
+        if (isMouseDragging || isRapidMultiTabScrub) {
+          scrubActiveRef.current = true;
+          scheduleWaveUpdate(x);
+          if (idleHideTimerRef.current !== null) {
+            window.clearTimeout(idleHideTimerRef.current);
+          }
+          idleHideTimerRef.current = window.setTimeout(() => {
+            clearWaveAndTooltip();
+          }, 420);
+        }
+      }}
+      onMouseLeave={clearWaveAndTooltip}
       onTouchStart={(e) => {
         if (e.touches.length !== 1) return;
         touchStartXRef.current = e.touches[0].clientX;
         isScrubbingRef.current = false;
+        scrubActiveRef.current = false;
+        setWaveState(null);
       }}
       onTouchMove={(e) => {
         if (e.touches.length !== 1 || touchStartXRef.current === null) return;
         const x = e.touches[0].clientX;
-        if (!isScrubbingRef.current && Math.abs(x - touchStartXRef.current) >= 8) {
+        if (!isScrubbingRef.current && Math.abs(x - touchStartXRef.current) >= 22) {
           isScrubbingRef.current = true;
+          scrubActiveRef.current = true;
         }
         if (isScrubbingRef.current) {
-          const next = computeWaveFromClientX(x);
-          if (next) setWaveState(next);
+          scheduleWaveUpdate(x);
         }
       }}
       onTouchEnd={() => {
         if (isScrubbingRef.current && waveState?.hoveredId) {
           onSelect(waveState.hoveredId);
         }
-        touchStartXRef.current = null;
-        isScrubbingRef.current = false;
-        setWaveState(null);
+        clearWaveAndTooltip();
       }}
-      onTouchCancel={() => {
-        touchStartXRef.current = null;
-        isScrubbingRef.current = false;
-        setWaveState(null);
-      }}
+      onTouchCancel={clearWaveAndTooltip}
       className={
         mode === 'mobile'
           ? 'relative flex items-center justify-between gap-1'
           : 'relative hidden md:flex items-center gap-0.5 lg:gap-1 p-1 rounded-full glass-well text-[11px] xl:text-xs font-semibold border border-slate-200/60 dark:border-slate-800/70'
       }
     >
-      {/* Floating Translucent Liquid Glass Hover / Scrub Pill Label */}
+      {/* Floating Translucent Liquid Glass Scrub-Only Pill Label (Never Shown on Single Tap/Click) */}
       <AnimatePresence>
         {hoveredTab && (
           <motion.div
             key={`dock-tip-${mode}`}
-            initial={{ opacity: 0, scale: 0.86, x: '-50%', y: mode === 'mobile' ? 6 : -6 }}
+            data-testid={`dock-scrub-tooltip-${mode}`}
+            initial={{ opacity: 0, scale: 0.88, x: '-50%', y: mode === 'mobile' ? 6 : -6 }}
             animate={{
               opacity: 1,
               scale: 1,
@@ -508,8 +607,8 @@ export const LiquidGlassDock = <T extends string>({
               y: 0,
               left: waveState?.tooltipX ?? 0,
             }}
-            exit={{ opacity: 0, scale: 0.86, x: '-50%', y: mode === 'mobile' ? 5 : -5 }}
-            transition={{ type: 'spring', stiffness: 520, damping: 32 }}
+            exit={{ opacity: 0, scale: 0.88, x: '-50%', y: mode === 'mobile' ? 4 : -4 }}
+            transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
             className={`pointer-events-none absolute ${
               mode === 'mobile' ? 'bottom-[calc(100%+10px)]' : 'top-[calc(100%+9px)]'
             } z-50 px-3 py-1 rounded-full ${hoveredTab.pillClass} text-[11px] font-bold whitespace-nowrap shadow-lg`}
@@ -531,14 +630,13 @@ export const LiquidGlassDock = <T extends string>({
               ref={(el) => {
                 itemRefs.current[tab.id] = el;
               }}
-              layout
               animate={{ scale, y: liftY }}
-              transition={{ type: 'spring', stiffness: 460, damping: 30, mass: 0.78 }}
+              transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
               type="button"
               aria-label={tab.label}
               aria-current={isActive ? 'page' : undefined}
               onClick={() => onSelect(tab.id)}
-              className={`relative isolate h-10 rounded-full flex items-center justify-center text-xs transition-colors z-10 group shrink-0 origin-bottom ${
+              className={`gpu-dock-item relative isolate h-10 rounded-full flex items-center justify-center text-xs transition-colors z-10 group shrink-0 origin-bottom ${
                 isActive
                   ? `flex-[2.2] px-3 gap-1.5 ${tab.activeTextClass}`
                   : 'flex-1 px-2 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
@@ -547,17 +645,17 @@ export const LiquidGlassDock = <T extends string>({
               {isActive && (
                 <motion.span
                   layoutId={layoutId}
-                  transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.82 }}
+                  transition={{ type: 'spring', stiffness: 440, damping: 32, mass: 0.8 }}
                   className={`absolute inset-0 rounded-full -z-10 pointer-events-none ${tab.pillClass}`}
                 />
               )}
               <IconComp className="w-4 h-4 icon-spring shrink-0 pointer-events-none" />
               {isActive && (
                 <motion.span
-                  initial={{ opacity: 0, width: 0 }}
-                  animate={{ opacity: 1, width: 'auto' }}
-                  transition={{ duration: 0.18 }}
-                  className="truncate leading-none whitespace-nowrap overflow-hidden pointer-events-none"
+                  initial={{ opacity: 0, x: -4 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                  className="truncate leading-none whitespace-nowrap pointer-events-none"
                 >
                   {tab.label}
                 </motion.span>
@@ -849,12 +947,10 @@ export const MorphActionButton: React.FC<{
 
   return (
     <motion.button
-      layout
       type="button"
       onClick={onClick}
       disabled={disabled || isProcessing}
       data-testid={testId}
-      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
       className={`relative isolate w-full py-2.5 px-4 text-xs font-semibold rounded-xl flex items-center justify-center gap-2 whitespace-nowrap shrink-0 tactile-press group overflow-hidden ${
         isDone
           ? 'liquid-glass-pill-emerald'
@@ -972,11 +1068,10 @@ export const LiquidSwitchPill: React.FC<{
         }`}
       >
         <motion.span
-          layout
+          initial={false}
+          animate={{ x: checked ? 18 : 0 }}
           transition={{ type: 'spring', stiffness: 520, damping: 32 }}
-          className={`block w-4 h-4 rounded-full bg-white shadow-sm ring-1 ring-slate-900/10 pointer-events-none ${
-            checked ? 'ml-4.5' : 'ml-0'
-          }`}
+          className="block w-4 h-4 rounded-full bg-white shadow-sm ring-1 ring-slate-900/10 pointer-events-none"
         />
       </button>
     </div>
@@ -1130,7 +1225,9 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
       : 'Synced Session';
 
   const platformBadgeLabel =
-    platformMode === 'twa'
+    platformMode === 'apk'
+      ? 'Android App · Offline Ready'
+      : platformMode === 'twa'
       ? 'Android APK · True TWA'
       : platformMode === 'pwa'
       ? 'Installed PWA App'
@@ -1151,10 +1248,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
+            transition={{ duration: 0.18 }}
             onWheel={(e) => e.stopPropagation()}
             onTouchMove={(e) => e.preventDefault()}
-            className="fixed inset-0 bg-slate-950/65 backdrop-blur-md scroll-lock-backdrop"
+            className="fixed inset-0 bg-slate-950/65 backdrop-blur-[2px] scroll-lock-backdrop"
             onClick={onClose}
           />
           <motion.aside
@@ -1367,14 +1464,18 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     <AnimatedCircularIcon icon={Smartphone} tone="blue" size="sm" />
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="text-xs font-bold text-slate-900 dark:text-white">
-                        {platformMode === 'twa'
-                          ? 'Running FileWorks APK (True TWA)'
+                        {platformMode === 'apk'
+                          ? 'Running FileWorks Offline App (Android APK)'
+                          : platformMode === 'twa'
+                          ? 'Running FileWorks APK (TWA)'
                           : platformMode === 'pwa'
                           ? 'Installed Standalone PWA'
                           : 'Install Native-Feel App'}
                       </div>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-                        {platformMode === 'twa'
+                        {platformMode === 'apk'
+                          ? 'Bundled on-device offline native Android container — zero browser required.'
+                          : platformMode === 'twa'
                           ? 'Connected live to Chrome storage & profile sync. Updates deploy automatically.'
                           : platformMode === 'pwa'
                           ? 'Offline app-shell cached via Service Worker for instant on-device launches.'
@@ -1484,11 +1585,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       }`}
                     >
                       <motion.span
-                        layout
+                        initial={false}
+                        animate={{ x: completionAlertsEnabled ? 20 : 0 }}
                         transition={{ type: 'spring', stiffness: 520, damping: 32 }}
-                        className={`block w-4.5 h-4.5 rounded-full bg-white shadow-sm ring-1 ring-slate-900/10 pointer-events-none ${
-                          completionAlertsEnabled ? 'ml-5' : 'ml-0'
-                        }`}
+                        className="block w-4.5 h-4.5 rounded-full bg-white shadow-sm ring-1 ring-slate-900/10 pointer-events-none"
                       />
                     </button>
                   </div>
@@ -1583,15 +1683,16 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 };
 
 /**
- * Task 2: Signature Centered Logo Splash -> Flight-to-Top-Left + Circular Radial Bloom Overlay
+ * Signature Centered Logo Splash -> Flight-to-Top-Left + Circular Radial Reveal Overlay
  * Triggers cleanly both on initial website open and right after login/sign-up completes.
  */
 export const LogoRadialRevealOverlay: React.FC<{
   stage: 'splash' | 'flying' | 'done';
   anchorX: number;
   anchorY: number;
+  anchorScale?: number;
   onFinish?: () => void;
-}> = ({ stage, anchorX, anchorY, onFinish }) => {
+}> = ({ stage, anchorX, anchorY, anchorScale = 0.5714, onFinish }) => {
   if (stage === 'done') return null;
 
   const isFlying = stage === 'flying';
@@ -1599,6 +1700,7 @@ export const LogoRadialRevealOverlay: React.FC<{
   const centerY = typeof window !== 'undefined' ? window.innerHeight / 2 : 450;
   const targetDx = anchorX - centerX;
   const targetDy = anchorY - centerY;
+  const safeScale = Number.isFinite(anchorScale) && anchorScale > 0 ? anchorScale : 0.5714;
 
   return (
     <div
@@ -1608,7 +1710,7 @@ export const LogoRadialRevealOverlay: React.FC<{
         isFlying ? 'pointer-events-none' : 'pointer-events-auto'
       }`}
     >
-      {/* Expanding Luminous Ring Blooming Outward From Top-Left Anchor */}
+      {/* Expanding Luminous Ring Blooming Outward Synchronously From Target Anchor */}
       {isFlying && (
         <span
           style={{ left: `${anchorX}px`, top: `${anchorY}px` }}
@@ -1616,47 +1718,54 @@ export const LogoRadialRevealOverlay: React.FC<{
         />
       )}
 
-      {/* Centered Logo that Glides Directly Up to Exact Top-Left Resting Anchor */}
+      {/* Centered Logo Container: Strictly center-locked on the 56px emblem box so flight lands pixel-exact */}
       <div className="fixed inset-0 flex items-center justify-center pointer-events-none">
         <motion.div
-          initial={{ x: 0, y: 0, scale: 1.35, opacity: 0 }}
+          initial={{ x: 0, y: 0, scale: 1.18, opacity: 0 }}
           animate={
             isFlying
               ? {
                   x: targetDx,
                   y: targetDy,
-                  scale: 0.56,
+                  scale: safeScale,
                   opacity: [1, 1, 0],
                 }
               : {
                   x: 0,
                   y: 0,
-                  scale: 1.25,
+                  scale: 1.12,
                   opacity: 1,
                 }
           }
           transition={
             isFlying
               ? {
-                  duration: 0.86,
+                  duration: 0.82,
                   ease: [0.22, 1, 0.36, 1],
-                  opacity: { times: [0, 0.78, 1], duration: 0.86 },
+                  opacity: { times: [0, 0.86, 1], duration: 0.82 },
                 }
-              : { duration: 0.32, ease: [0.22, 1, 0.36, 1] }
+              : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }
           }
           onAnimationComplete={() => {
             if (isFlying) {
               onFinish?.();
             }
           }}
-          className="relative flex flex-col items-center gap-2.5"
+          className="radial-reveal-logo-flight relative flex items-center justify-center"
         >
-          <span className="pointer-events-none absolute -inset-5 rounded-full bg-blue-500/20 dark:bg-blue-400/20 blur-2xl" />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-6 rounded-full opacity-75"
+            style={{
+              background:
+                'radial-gradient(circle, rgba(59,130,246,0.28) 0%, rgba(99,102,241,0.12) 48%, transparent 72%)',
+            }}
+          />
           <FileWorksLogo size="xl" animateEntrance={!isFlying} isLoading={!isFlying} />
           <motion.span
-            animate={{ opacity: isFlying ? 0 : 1, y: isFlying ? -6 : 0 }}
-            transition={{ duration: 0.22 }}
-            className="text-xs font-extrabold tracking-tight font-display text-slate-900 dark:text-white whitespace-nowrap"
+            animate={{ opacity: isFlying ? 0 : 1, y: isFlying ? -4 : 0 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
+            className="pointer-events-none absolute top-[calc(100%+10px)] left-1/2 -translate-x-1/2 text-xs font-extrabold tracking-tight font-display text-slate-900 dark:text-white whitespace-nowrap"
           >
             FileWorks
           </motion.span>

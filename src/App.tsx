@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { PDFDocument } from 'pdf-lib';
 import JSZip from 'jszip';
@@ -109,18 +109,32 @@ import {
   ImageExecutionResult,
   AdditionalImageInput,
 } from './utils/imageWorkerEngine';
-import { CommandSearchModal, CommandPaletteAction } from './components/CommandSearchModal';
-import { ExtraToolsWorkbench } from './components/ExtraToolsWorkbench';
-import { ImageDataArtCodesWorkbench } from './components/ImageDataArtCodesWorkbench';
-import {
-  PipelinesBuilderView,
-  SystemAndLogsView,
+import type { CommandPaletteAction } from './components/CommandSearchModal';
+import type {
   AuditLogEntry,
   ImportedHistoryItem,
   CompletedOutputHistoryItem,
   PipelineStepInstance,
   PipelineInputFile,
 } from './components/PipelinesAndSystemView';
+
+const CommandSearchModal = lazy(() =>
+  import('./components/CommandSearchModal').then((m) => ({ default: m.CommandSearchModal }))
+);
+const ExtraToolsWorkbench = lazy(() =>
+  import('./components/ExtraToolsWorkbench').then((m) => ({ default: m.ExtraToolsWorkbench }))
+);
+const ImageDataArtCodesWorkbench = lazy(() =>
+  import('./components/ImageDataArtCodesWorkbench').then((m) => ({
+    default: m.ImageDataArtCodesWorkbench,
+  }))
+);
+const PipelinesBuilderView = lazy(() =>
+  import('./components/PipelinesAndSystemView').then((m) => ({ default: m.PipelinesBuilderView }))
+);
+const SystemAndLogsView = lazy(() =>
+  import('./components/PipelinesAndSystemView').then((m) => ({ default: m.SystemAndLogsView }))
+);
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { AuthModal } from './components/AuthModal';
 import {
@@ -341,12 +355,18 @@ function FileWorksWorkspace() {
   const [sidebarMainGroupOpen, setSidebarMainGroupOpen] = useState<boolean>(false);
   const [sidebarCatsGroupOpen, setSidebarCatsGroupOpen] = useState<boolean>(true);
   const [revealStage, setRevealStage] = useState<'splash' | 'flying' | 'done'>('splash');
-  const [revealAnchor, setRevealAnchor] = useState<{ x: number; y: number }>({ x: 34, y: 30 });
+  const [revealAnchor, setRevealAnchor] = useState<{
+    x: number;
+    y: number;
+    scale: number;
+    radiusPx: number;
+  }>({ x: 34, y: 30, scale: 0.5714, radiusPx: 1800 });
   const [revealCycle, setRevealCycle] = useState<number>(1);
   const topLeftLogoRef = useRef<HTMLAnchorElement>(null);
   const mainCenterScrollRef = useRef<HTMLDivElement>(null);
   const initialRevealPlayedRef = useRef<boolean>(false);
   const revealTimersRef = useRef<number[]>([]);
+  const revealRafRef = useRef<number | null>(null);
   const sawUnauthenticatedGateRef = useRef<boolean>(false);
   const [osPrefersDark, setOsPrefersDark] = useState<boolean>(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -360,28 +380,55 @@ function FileWorksWorkspace() {
   const clearRevealTimers = () => {
     revealTimersRef.current.forEach((id) => window.clearTimeout(id));
     revealTimersRef.current = [];
+    if (revealRafRef.current !== null) {
+      window.cancelAnimationFrame(revealRafRef.current);
+      revealRafRef.current = null;
+    }
   };
 
-  const measureAndTriggerRadialReveal = (holdMs = 340) => {
+  const measureAndTriggerRadialReveal = (holdMs = 260) => {
     clearRevealTimers();
     setRevealStage('splash');
     const t1 = window.setTimeout(() => {
-      const el = topLeftLogoRef.current;
-      if (el) {
-        const r = el.getBoundingClientRect();
-        if (r.width > 0 && r.height > 0) {
-          setRevealAnchor({
-            x: Math.round(r.left + 16),
-            y: Math.round(r.top + r.height / 2),
-          });
+      revealRafRef.current = window.requestAnimationFrame(() => {
+        revealRafRef.current = null;
+        const vw = typeof window !== 'undefined' ? window.innerWidth : 1440;
+        const vh = typeof window !== 'undefined' ? window.innerHeight : 900;
+        const selectors = [
+          '[data-reveal-emblem="workspace"]',
+          '[data-reveal-emblem="auth"]',
+          '[data-reveal-emblem="auth-mobile"]',
+          '[data-reveal-emblem="loading"]',
+        ];
+        let matchedRect: DOMRect | null = null;
+        for (const sel of selectors) {
+          const cand = document.querySelector(sel);
+          if (cand) {
+            const r = cand.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0) {
+              matchedRect = r;
+              break;
+            }
+          }
         }
-      } else {
-        setRevealAnchor({ x: 34, y: 30 });
-      }
-      setRevealCycle((c) => c + 1);
-      setRevealStage('flying');
+        if (!matchedRect && topLeftLogoRef.current) {
+          const r = topLeftLogoRef.current.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0) {
+            matchedRect = new DOMRect(r.left, r.top, 32, r.height);
+          }
+        }
+
+        const x = matchedRect ? Math.round(matchedRect.left + matchedRect.width / 2) : 34;
+        const y = matchedRect ? Math.round(matchedRect.top + matchedRect.height / 2) : 30;
+        const scale = matchedRect ? Number((matchedRect.width / 56).toFixed(4)) : 0.5714;
+        const radiusPx = Math.ceil(Math.hypot(Math.max(x, vw - x), Math.max(y, vh - y))) + 24;
+
+        setRevealAnchor({ x, y, scale, radiusPx });
+        setRevealCycle((c) => c + 1);
+        setRevealStage('flying');
+      });
     }, holdMs);
-    const t2 = window.setTimeout(() => setRevealStage('done'), holdMs + 940);
+    const t2 = window.setTimeout(() => setRevealStage('done'), holdMs + 880);
     revealTimersRef.current = [t1, t2];
   };
 
@@ -1030,8 +1077,8 @@ function FileWorksWorkspace() {
     },
     {
       id: 'cmd-download-apk',
-      label: 'Download Android APK (True TWA)',
-      subtitle: 'Latest release binary with shared browser session',
+      label: 'Download Android APK (Standalone)',
+      subtitle: 'Offline-capable native Capacitor Android release binary',
       icon: 'apk',
       onRun: () => void handleDownloadApk(false),
     },
@@ -3288,10 +3335,10 @@ function FileWorksWorkspace() {
             {selectedCategoryId !== 'all' ? (
               <motion.div
                 key={`subpanel-${selectedCategoryId}`}
-                initial={{ opacity: 0, x: 18, filter: 'blur(3px)' }}
-                animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
-                exit={{ opacity: 0, x: -16, filter: 'blur(3px)' }}
-                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                initial={{ opacity: 0, x: 14 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -12 }}
+                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
                 className="flex items-center justify-between gap-1.5 px-1.5 py-1 rounded-xl glass-well border border-blue-500/20"
               >
                 <button
@@ -3310,10 +3357,10 @@ function FileWorksWorkspace() {
               sidebarCatsGroupOpen && (
                 <motion.div
                   key="cats-list-overview"
-                  initial={{ opacity: 0, x: -14, filter: 'blur(3px)' }}
-                  animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
-                  exit={{ opacity: 0, x: 14, filter: 'blur(3px)' }}
-                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                  initial={{ opacity: 0, x: -12 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: 12 }}
+                  transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
                   className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5"
                 >
                   {activeStudioCategories.map((cat) => (
@@ -3419,11 +3466,11 @@ function FileWorksWorkspace() {
       : {
           clipPath:
             revealStage === 'splash'
-              ? `circle(0% at ${revealAnchor.x}px ${revealAnchor.y}px)`
-              : `circle(150% at ${revealAnchor.x}px ${revealAnchor.y}px)`,
+              ? `circle(0px at ${revealAnchor.x}px ${revealAnchor.y}px)`
+              : `circle(${revealAnchor.radiusPx}px at ${revealAnchor.x}px ${revealAnchor.y}px)`,
           transition:
             revealStage === 'flying'
-              ? 'clip-path 860ms cubic-bezier(0.22, 1, 0.36, 1)'
+              ? 'clip-path 820ms cubic-bezier(0.22, 1, 0.36, 1)'
               : 'none',
         };
 
@@ -3435,13 +3482,21 @@ function FileWorksWorkspace() {
           stage={revealStage}
           anchorX={revealAnchor.x}
           anchorY={revealAnchor.y}
+          anchorScale={revealAnchor.scale}
           onFinish={() => setRevealStage('done')}
         />
-        <div style={revealClipStyle} className="h-[100dvh] max-h-[100dvh] w-full overflow-hidden">
+        <div
+          style={revealClipStyle}
+          className={`${
+            revealStage !== 'done' ? 'radial-reveal-surface ' : ''
+          }h-[100dvh] max-h-[100dvh] w-full overflow-hidden`}
+        >
           {authLoading ? (
             <div className="h-full flex items-center justify-center relative">
               <div className="glass-card rounded-2xl px-8 py-7 flex flex-col items-center gap-3.5">
-                <FileWorksLogo size="lg" isLoading animateEntrance />
+                <span data-reveal-emblem="loading" className="inline-flex shrink-0">
+                  <FileWorksLogo size="lg" isLoading animateEntrance />
+                </span>
                 <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
                   Initializing FileWorks Security Gate...
                 </div>
@@ -3469,20 +3524,25 @@ function FileWorksWorkspace() {
         stage={revealStage}
         anchorX={revealAnchor.x}
         anchorY={revealAnchor.y}
+        anchorScale={revealAnchor.scale}
         onFinish={() => setRevealStage('done')}
       />
       <div
         style={revealClipStyle}
-        className="h-[100dvh] max-h-[100dvh] flex flex-col overflow-hidden max-w-full relative"
+        className={`${
+          revealStage !== 'done' ? 'radial-reveal-surface ' : ''
+        }h-[100dvh] max-h-[100dvh] flex flex-col overflow-hidden max-w-full relative`}
       >
-        {/* Section 5 Self-Initiated UI Micro-Interaction: Top Live Scroll Progress Hairline */}
+        {/* Top Live Scroll Progress Hairline (GPU transform-only scaleX) */}
         <div
           aria-hidden="true"
-          className="fixed top-0 left-0 right-0 h-[2.5px] z-50 pointer-events-none bg-transparent"
+          className="fixed top-0 left-0 right-0 h-[2.5px] z-50 pointer-events-none bg-transparent overflow-hidden"
         >
           <div
-            className="h-full bg-gradient-to-r from-blue-500 via-indigo-500 to-emerald-500 transition-[width] duration-150 ease-out"
-            style={{ width: `${workbenchScrollProgress}%` }}
+            className="h-full w-full origin-left bg-gradient-to-r from-blue-500 via-indigo-500 to-emerald-500 transition-transform duration-150 ease-out will-change-transform"
+            style={{
+              transform: `scaleX(${Math.max(0, Math.min(1, workbenchScrollProgress / 100))})`,
+            }}
           />
         </div>
 
@@ -3535,7 +3595,9 @@ function FileWorksWorkspace() {
                 }}
                 className="flex items-center gap-2 text-sm xl:text-base font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0 font-display group"
               >
-                <FileWorksLogo size="sm" />
+                <span data-reveal-emblem="workspace" className="inline-flex shrink-0">
+                  <FileWorksLogo size="sm" />
+                </span>
                 <span className="md:hidden lg:inline">FileWorks</span>
                 <span className="hidden md:inline lg:hidden">FileWorks</span>
               </a>
@@ -3935,9 +3997,9 @@ function FileWorksWorkspace() {
           >
             <motion.div
               key="view-pipelines"
-              initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
-              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
               className="max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6"
             >
               {errorMessage && (
@@ -3955,45 +4017,47 @@ function FileWorksWorkspace() {
                   </button>
                 </div>
               )}
-              <PipelinesBuilderView
-                pipelineFiles={pipelineFiles}
-                onUploadPipelineFiles={handleUploadPipelineFiles}
-                onRemovePipelineFile={(id) =>
-                  setPipelineFiles((prev) => prev.filter((f) => f.id !== id))
-                }
-                onClearPipelineFiles={() => {
-                  setPipelineFiles([]);
-                  setPipelineLastResult(null);
-                  setPipelineSummary(null);
-                }}
-                onRunPipeline={handleExecutePipeline}
-                isRunning={isProcessing}
-                lastSummary={pipelineSummary}
-                lastResultOutput={pipelineLastResult}
-                onOpenOutputPreview={handlePreviewCompletedItem}
-                onDownloadOutputItem={(item) =>
-                  triggerDownloadBytes(item.fileName, item.mimeType, item.outputBytes)
-                }
-                customPresets={customPipelinePresets}
-                onSaveCustomPreset={(name, steps) => {
-                  if (!requireAuthForAction('save custom pipeline presets')) return;
-                  const preset: SavedPipelinePreset = {
-                    id: `preset-${Date.now()}`,
-                    name,
-                    createdAt: new Date().toTimeString().slice(0, 8),
-                    steps,
-                  };
-                  setCustomPipelinePresets((prev) => [preset, ...prev]);
-                  pushToast(`Saved pipeline preset "${name}"`, 'success');
-                }}
-                onDeleteCustomPreset={(presetId) => {
-                  if (!requireAuthForAction('delete pipeline presets')) return;
-                  setCustomPipelinePresets((prev) => prev.filter((p) => p.id !== presetId));
-                  pushToast('Deleted custom pipeline preset', 'info');
-                }}
-                isGuestMode={isGuest}
-                onRequireLogin={requireAuthForAction}
-              />
+              <Suspense fallback={<StageSkeletonLoader title="Loading studio workspace..." />}>
+                <PipelinesBuilderView
+                  pipelineFiles={pipelineFiles}
+                  onUploadPipelineFiles={handleUploadPipelineFiles}
+                  onRemovePipelineFile={(id) =>
+                    setPipelineFiles((prev) => prev.filter((f) => f.id !== id))
+                  }
+                  onClearPipelineFiles={() => {
+                    setPipelineFiles([]);
+                    setPipelineLastResult(null);
+                    setPipelineSummary(null);
+                  }}
+                  onRunPipeline={handleExecutePipeline}
+                  isRunning={isProcessing}
+                  lastSummary={pipelineSummary}
+                  lastResultOutput={pipelineLastResult}
+                  onOpenOutputPreview={handlePreviewCompletedItem}
+                  onDownloadOutputItem={(item) =>
+                    triggerDownloadBytes(item.fileName, item.mimeType, item.outputBytes)
+                  }
+                  customPresets={customPipelinePresets}
+                  onSaveCustomPreset={(name, steps) => {
+                    if (!requireAuthForAction('save custom pipeline presets')) return;
+                    const preset: SavedPipelinePreset = {
+                      id: `preset-${Date.now()}`,
+                      name,
+                      createdAt: new Date().toTimeString().slice(0, 8),
+                      steps,
+                    };
+                    setCustomPipelinePresets((prev) => [preset, ...prev]);
+                    pushToast(`Saved pipeline preset "${name}"`, 'success');
+                  }}
+                  onDeleteCustomPreset={(presetId) => {
+                    if (!requireAuthForAction('delete pipeline presets')) return;
+                    setCustomPipelinePresets((prev) => prev.filter((p) => p.id !== presetId));
+                    pushToast('Deleted custom pipeline preset', 'info');
+                  }}
+                  isGuestMode={isGuest}
+                  onRequireLogin={requireAuthForAction}
+                />
+              </Suspense>
             </motion.div>
           </div>
         ) : activeSection === 'system' ? (
@@ -4004,41 +4068,43 @@ function FileWorksWorkspace() {
           >
             <motion.div
               key="view-system"
-              initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
-              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
               className="max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6"
             >
-              <SystemAndLogsView
-                importedFiles={importedHistory}
-                completedOutputs={completedOutputs}
-                logs={auditLogs}
-                onPreviewImported={handlePreviewImportedItem}
-                onDownloadImported={(item) =>
-                  triggerDownloadBytes(
-                    item.name,
-                    item.kind === 'pdf' ? 'application/pdf' : 'application/octet-stream',
-                    item.bytes
-                  )
-                }
-                onRemoveImported={(id) =>
-                  setImportedHistory((prev) => prev.filter((item) => item.id !== id))
-                }
-                onPreviewCompleted={handlePreviewCompletedItem}
-                onDownloadCompleted={(item) =>
-                  triggerDownloadBytes(item.fileName, item.mimeType, item.outputBytes)
-                }
-                onRemoveCompleted={(id) =>
-                  setCompletedOutputs((prev) => prev.filter((item) => item.id !== id))
-                }
-                onClearHistory={() => {
-                  setImportedHistory([]);
-                  setCompletedOutputs([]);
-                  setAuditLogs([]);
-                }}
-                isGuestMode={isGuest}
-                onRequireLogin={requireAuthForAction}
-              />
+              <Suspense fallback={<StageSkeletonLoader title="Loading studio workspace..." />}>
+                <SystemAndLogsView
+                  importedFiles={importedHistory}
+                  completedOutputs={completedOutputs}
+                  logs={auditLogs}
+                  onPreviewImported={handlePreviewImportedItem}
+                  onDownloadImported={(item) =>
+                    triggerDownloadBytes(
+                      item.name,
+                      item.kind === 'pdf' ? 'application/pdf' : 'application/octet-stream',
+                      item.bytes
+                    )
+                  }
+                  onRemoveImported={(id) =>
+                    setImportedHistory((prev) => prev.filter((item) => item.id !== id))
+                  }
+                  onPreviewCompleted={handlePreviewCompletedItem}
+                  onDownloadCompleted={(item) =>
+                    triggerDownloadBytes(item.fileName, item.mimeType, item.outputBytes)
+                  }
+                  onRemoveCompleted={(id) =>
+                    setCompletedOutputs((prev) => prev.filter((item) => item.id !== id))
+                  }
+                  onClearHistory={() => {
+                    setImportedHistory([]);
+                    setCompletedOutputs([]);
+                    setAuditLogs([]);
+                  }}
+                  isGuestMode={isGuest}
+                  onRequireLogin={requireAuthForAction}
+                />
+              </Suspense>
             </motion.div>
           </div>
         ) : (
@@ -4046,14 +4112,12 @@ function FileWorksWorkspace() {
           <div className="flex-1 min-h-0 flex flex-col md:flex-row min-w-0 overflow-hidden">
             {/* Tablet & Desktop Collapsible Liquid Glass Sidebar (Morphs smoothly between Slim Glass Rail and Expanded Panel) */}
             {!isFocusCanvasMode && (
-              <motion.aside
+              <aside
                 aria-label="Studio tools sidebar"
                 data-testid="desktop-collapsible-sidebar"
                 onMouseLeave={() => setHoveredRailToolId(null)}
-                initial={false}
-                animate={{ width: isSidebarCollapsed ? 68 : 276 }}
-                transition={{ type: 'spring', stiffness: 360, damping: 32, mass: 0.9 }}
-                className={`hidden md:flex shrink-0 glass-panel glass-specular border md:my-2.5 md:ml-3 md:mr-0 md:rounded-2xl flex-col min-h-0 self-stretch z-20 ${
+                style={{ width: isSidebarCollapsed ? 68 : 276 }}
+                className={`hidden md:flex shrink-0 glass-panel glass-specular border md:my-2.5 md:ml-3 md:mr-0 md:rounded-2xl flex-col min-h-0 self-stretch z-20 transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   isSidebarCollapsed ? 'overflow-visible' : 'overflow-hidden'
                 }`}
               >
@@ -4182,15 +4246,15 @@ function FileWorksWorkspace() {
                 ) : (
                   <motion.div
                     key="expanded-sidebar-pane"
-                    initial={{ opacity: 0, filter: 'blur(4px)' }}
-                    animate={{ opacity: 1, filter: 'blur(0px)' }}
-                    transition={{ duration: 0.2 }}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ duration: 0.16 }}
                     className="flex flex-col h-full min-h-0"
                   >
                     {renderLiquidSidebarBody(false)}
                   </motion.div>
                 )}
-              </motion.aside>
+              </aside>
             )}
 
             {/* Center & Right Stage */}
@@ -4199,9 +4263,9 @@ function FileWorksWorkspace() {
                 ref={mainCenterScrollRef}
                 onScroll={handlePaneScroll}
                 key={`directory-${activeSection}`}
-                initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
-                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                 className="flex-1 p-3 sm:p-5 pb-24 md:pb-6 independent-scroll space-y-4 min-w-0"
               >
                 <div className="glass-card rounded-2xl p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -4318,86 +4382,90 @@ function FileWorksWorkspace() {
                     toolName={activeTool.name}
                     onResetTool={handleClearToolFiles}
                   >
-                    <ExtraToolsWorkbench
-                      activeTool={activeTool}
-                      isDark={isDark}
-                      calcHistoryForTool={calcHistoryByToolId[activeTool.id] || []}
-                      onSaveCalcHistoryEntry={(
-                        summaryLabel: string,
-                        resultValue: string,
-                        stateSnapshot: Record<string, any>
-                      ) => {
-                        const entry: CalcHistoryEntry = {
-                          id: `calc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                          toolId: activeTool.id,
-                          toolName: activeTool.name,
-                          timestamp: new Date().toTimeString().slice(0, 8),
-                          summaryLabel,
-                          resultValue,
-                          stateSnapshot,
-                        };
-                        setCalcHistoryByToolId((prev) => ({
-                          ...prev,
-                          [activeTool.id]: [entry, ...(prev[activeTool.id] || []).slice(0, 19)],
-                        }));
-                        pushToast('Saved calculation to history', 'success');
-                      }}
-                      onClearCalcHistoryForTool={() => {
-                        setCalcHistoryByToolId((prev) => ({
-                          ...prev,
-                          [activeTool.id]: [],
-                        }));
-                        pushToast('Cleared tool calculation history', 'info');
-                      }}
-                      onNotify={(msg) => pushToast(msg, 'info')}
-                      isGuestMode={isGuest}
-                      onRequireLogin={requireAuthForAction}
-                    />
+                    <Suspense fallback={<div className="p-4 sm:p-6"><StageSkeletonLoader title="Loading studio workspace..." /></div>}>
+                      <ExtraToolsWorkbench
+                        activeTool={activeTool}
+                        isDark={isDark}
+                        calcHistoryForTool={calcHistoryByToolId[activeTool.id] || []}
+                        onSaveCalcHistoryEntry={(
+                          summaryLabel: string,
+                          resultValue: string,
+                          stateSnapshot: Record<string, any>
+                        ) => {
+                          const entry: CalcHistoryEntry = {
+                            id: `calc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                            toolId: activeTool.id,
+                            toolName: activeTool.name,
+                            timestamp: new Date().toTimeString().slice(0, 8),
+                            summaryLabel,
+                            resultValue,
+                            stateSnapshot,
+                          };
+                          setCalcHistoryByToolId((prev) => ({
+                            ...prev,
+                            [activeTool.id]: [entry, ...(prev[activeTool.id] || []).slice(0, 19)],
+                          }));
+                          pushToast('Saved calculation to history', 'success');
+                        }}
+                        onClearCalcHistoryForTool={() => {
+                          setCalcHistoryByToolId((prev) => ({
+                            ...prev,
+                            [activeTool.id]: [],
+                          }));
+                          pushToast('Cleared tool calculation history', 'info');
+                        }}
+                        onNotify={(msg) => pushToast(msg, 'info')}
+                        isGuestMode={isGuest}
+                        onRequireLogin={requireAuthForAction}
+                      />
+                    </Suspense>
                   </StudioErrorBoundary>
                 </div>
               </div>
             ) : activeSection === 'image' && activeTool.categoryId === 'img-data-art-codes' ? (
               /* Image Studio Category 07: Data, Art & Codes (#56-#60) Dedicated 2-Column Desktop / 1-Column Mobile Workbench */
               <StudioErrorBoundary toolName={activeTool.name} onResetTool={handleClearToolFiles}>
-                <ImageDataArtCodesWorkbench
-                  activeTool={activeTool}
-                  activeFile={toolActiveFile}
-                  onUploadFile={async (file) => {
-                    await processIncomingFiles([file]);
-                  }}
-                  onClearFile={handleClearToolFiles}
-                  onOpenDirectory={() => setViewMode('directory')}
-                  onOpenMobileDrawer={() => setIsMobileToolDrawerOpen(true)}
-                  onRecordCompletedOutput={(item) => {
-                    const timestamp = new Date().toTimeString().slice(0, 8);
-                    setCompletedOutputs((prev) => [
-                      {
-                        id: `out-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                        toolId: activeTool.id,
-                        toolNumber: activeTool.number,
-                        toolName: activeTool.name,
+                <Suspense fallback={<div className="p-4 sm:p-6"><StageSkeletonLoader title="Loading studio workspace..." /></div>}>
+                  <ImageDataArtCodesWorkbench
+                    activeTool={activeTool}
+                    activeFile={toolActiveFile}
+                    onUploadFile={async (file) => {
+                      await processIncomingFiles([file]);
+                    }}
+                    onClearFile={handleClearToolFiles}
+                    onOpenDirectory={() => setViewMode('directory')}
+                    onOpenMobileDrawer={() => setIsMobileToolDrawerOpen(true)}
+                    onRecordCompletedOutput={(item) => {
+                      const timestamp = new Date().toTimeString().slice(0, 8);
+                      setCompletedOutputs((prev) => [
+                        {
+                          id: `out-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                          toolId: activeTool.id,
+                          toolNumber: activeTool.number,
+                          toolName: activeTool.name,
+                          studio: 'IMAGE',
+                          fileName: item.fileName,
+                          mimeType: item.mimeType,
+                          sizeBytes: item.outputBytes.byteLength,
+                          completedAt: timestamp,
+                          summary: item.summary,
+                          outputBytes: item.outputBytes,
+                          imageDataUrl: item.imageDataUrl,
+                        },
+                        ...prev,
+                      ]);
+                      sendCompletionNotification({
                         studio: 'IMAGE',
+                        toolName: activeTool.name,
                         fileName: item.fileName,
-                        mimeType: item.mimeType,
-                        sizeBytes: item.outputBytes.byteLength,
-                        completedAt: timestamp,
-                        summary: item.summary,
-                        outputBytes: item.outputBytes,
-                        imageDataUrl: item.imageDataUrl,
-                      },
-                      ...prev,
-                    ]);
-                    sendCompletionNotification({
-                      studio: 'IMAGE',
-                      toolName: activeTool.name,
-                      fileName: item.fileName,
-                      enabledByUser: completionAlertsEnabled,
-                    });
-                  }}
-                  onNotify={(msg, tone) => pushToast(msg, tone || 'info')}
-                  isGuestMode={isGuest}
-                  onRequireLogin={requireAuthForAction}
-                />
+                        enabledByUser: completionAlertsEnabled,
+                      });
+                    }}
+                    onNotify={(msg, tone) => pushToast(msg, tone || 'info')}
+                    isGuestMode={isGuest}
+                    onRequireLogin={requireAuthForAction}
+                  />
+                </Suspense>
               </StudioErrorBoundary>
             ) : (
               /* Workbench: Tablet & Desktop side-by-side Split-Pane grid (Center + Right Inspector), Mobile ordered (Upload -> Params/Run -> Preview/Output) */
@@ -4559,9 +4627,9 @@ function FileWorksWorkspace() {
                   {/* Elevated Animated Tablet & Desktop Tool Hero Card */}
                   <motion.div
                     key={activeTool.id}
-                    initial={{ opacity: 0, y: 6, filter: 'blur(4px)' }}
-                    animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                    transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                     className="hidden md:flex flex-wrap items-center justify-between gap-3 glass-card glass-specular rounded-2xl p-3 sm:p-3.5 overflow-hidden"
                   >
                     <div className="flex items-center gap-3 min-w-[200px] flex-1">
@@ -6686,15 +6754,17 @@ function FileWorksWorkspace() {
       </footer>
 
       {/* Global Cmd+K Command Palette & Quick Studio Actions */}
-      <CommandSearchModal
-        isOpen={isSearchOpen}
-        onClose={() => setIsSearchOpen(false)}
-        onSelectTool={handleSelectTool}
-        pinnedToolIds={pinnedToolIds}
-        recentToolIds={recentToolIds}
-        onTogglePinTool={togglePinTool}
-        quickActions={commandPaletteActions}
-      />
+      <Suspense fallback={null}>
+        <CommandSearchModal
+          isOpen={isSearchOpen}
+          onClose={() => setIsSearchOpen(false)}
+          onSelectTool={handleSelectTool}
+          pinnedToolIds={pinnedToolIds}
+          recentToolIds={recentToolIds}
+          onTogglePinTool={togglePinTool}
+          quickActions={commandPaletteActions}
+        />
+      </Suspense>
 
       {/* Keyboard Shortcuts Cheat-Sheet Modal */}
       <AnimatePresence>
@@ -6703,11 +6773,11 @@ function FileWorksWorkspace() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
+            transition={{ duration: 0.16 }}
             onWheel={(e) => e.stopPropagation()}
             onTouchMove={(e) => e.preventDefault()}
             onClick={() => setIsShortcutsOpen(false)}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md scroll-lock-backdrop"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-[2px] scroll-lock-backdrop"
             role="dialog"
             aria-modal="true"
             aria-label="Keyboard Shortcuts Cheat-Sheet"
