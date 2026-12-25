@@ -1,4 +1,4 @@
-name: Build & Publish Forma Studio Android APK (TWA)
+name: Build & Publish FileWorks Android APK (TWA)
 
 on:
   push:
@@ -89,12 +89,12 @@ jobs:
             KEY_PASS="${{ secrets.ANDROID_KEY_PASSWORD }}"
           else
             echo "Using generated CI release keystore (set ANDROID_KEYSTORE_BASE64 secret for your private Play Store key)."
-            KEY_ALIAS="forma-studio"
-            STORE_PASS="formastudio_ci_keystore"
-            KEY_PASS="formastudio_ci_keystore"
+            KEY_ALIAS="fileworks"
+            STORE_PASS="fileworks_ci_keystore"
+            KEY_PASS="fileworks_ci_keystore"
             rm -f android-twa/android.keystore
             keytool -genkeypair -noprompt \
-              -dname "CN=Forma Studio, OU=Mobile, O=Forma Studio, L=Remote, ST=CA, C=US" \
+              -dname "CN=FileWorks, OU=Mobile, O=FileWorks, L=Remote, ST=CA, C=US" \
               -alias "$KEY_ALIAS" \
               -keystore android-twa/android.keystore \
               -keyalg RSA -keysize 2048 -validity 10000 \
@@ -134,11 +134,14 @@ jobs:
             m.host = 'tirthtpatel142.github.io';
             m.startUrl = '/Forma-studio/?source=twa';
             m.fullScopeUrl = 'https://tirthtpatel142.github.io/Forma-studio/';
+            m.name = 'FileWorks';
+            m.launcherName = 'FileWorks';
+            m.packageId = 'app.fileworks.twa';
             m.fallbackType = 'customtabs';
             m.signingKey = { path: './android.keystore', alias: process.env.TWA_KEY_ALIAS };
             const runNumber = Number(process.env.GITHUB_RUN_NUMBER || '1');
             m.appVersionCode = Math.max(4, runNumber + 3);
-            m.appVersionName = '3.2.' + runNumber;
+            m.appVersionName = '3.4.' + runNumber;
             m.iconUrl = 'http://127.0.0.1:4173/icons/icon-512.png';
             m.maskableIconUrl = 'http://127.0.0.1:4173/icons/icon-maskable-512.png';
             m.monochromeIconUrl = 'http://127.0.0.1:4173/icons/icon-512.png';
@@ -175,7 +178,6 @@ jobs:
       - name: Align, Sign (v1/v2/v3) & Verify Release APK (forma-studio.apk)
         run: |
           mkdir -p apk-dist
-          # Pick the raw unsigned Gradle release APK explicitly (prior *signed*.apk glob accidentally matched app-release-unsigned.apk!)
           RAW_APK=$(find android-twa/app/build/outputs/apk/release -type f -name "*.apk" | head -n 1 || true)
           if [ -z "$RAW_APK" ]; then
             RAW_APK=$(find android-twa -maxdepth 1 -type f -name "app-release-unsigned*.apk" | head -n 1 || true)
@@ -224,7 +226,7 @@ jobs:
       - name: Upload APK Workflow Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: forma-studio-android-apk
+          name: fileworks-android-apk
           path: apk-dist/forma-studio.apk
           retention-days: 90
 
@@ -233,9 +235,9 @@ jobs:
         with:
           tag_name: latest
           target_commitish: ${{ github.sha }}
-          name: Forma Studio Android APK (Auto-Updated True TWA)
+          name: FileWorks Android APK (Auto-Updated True TWA)
           body: |
-            Always up-to-date **True Trusted Web Activity (TWA)** Android APK for **Forma Studio**.
+            Always up-to-date **True Trusted Web Activity (TWA)** Android APK for **FileWorks**.
 
             - **Direct Latest Download:** `forma-studio.apk`
             - **Website URL (100% Identical UI & Chrome Shared Login Session):** https://tirthtpatel142.github.io/Forma-studio/

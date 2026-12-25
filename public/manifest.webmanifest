@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Forma Studio — Unified PDF, Image & Precision Workstation",
-  "short_name": "Forma Studio",
+  "name": "FileWorks — Unified PDF, Image & Precision Workstation",
+  "short_name": "FileWorks",
   "description": "169+ on-device PDF, Image, Data Art, Calculator, and Multi-Step Pipeline tools with privacy-first local Web Worker processing.",
   "start_url": "./?source=pwa",
   "scope": "./",

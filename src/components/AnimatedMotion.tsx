@@ -27,11 +27,11 @@ import type { StudioAuthUser } from '../contexts/AuthContext';
 import type { StudioPlatformMode, ThemeMode } from '../utils/platformRuntime';
 
 /**
- * Brand-New Flagship Animated Forma Studio Emblem SVG
- * Sculpted geometric Liquid Glass prism + layered Folded-F monogram.
- * Harmonized strictly to Forma Studio Blue / Indigo / Sky / Emerald CSS tokens.
+ * Brand-New Flagship Animated FileWorks Emblem SVG
+ * Sculpted non-letter geometric interlocking prism chevrons + chamfered folio depth + emerald-sky core.
+ * Harmonized strictly to FileWorks' obsidian-cobalt, sky, indigo, and emerald theme palette.
  */
-export const FormaLogo: React.FC<{
+export const FileWorksLogo: React.FC<{
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   animateEntrance?: boolean;
   isLoading?: boolean;
@@ -71,114 +71,162 @@ export const FormaLogo: React.FC<{
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         className="w-full h-full pointer-events-none"
-        aria-label="Forma Studio Logo"
+        aria-label="FileWorks Logo"
       >
         <defs>
-          <linearGradient id={`fl-bg-${uid}`} x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#0F172A" />
-            <stop offset="52%" stopColor="#1E3A8A" />
-            <stop offset="100%" stopColor="#4338CA" />
+          <linearGradient id={`fw-bg-${uid}`} x1="3" y1="3" x2="45" y2="45" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#070D1D" />
+            <stop offset="52%" stopColor="#172E6E" />
+            <stop offset="100%" stopColor="#3730A3" />
           </linearGradient>
           <radialGradient
-            id={`fl-glow-${uid}`}
+            id={`fw-glow-${uid}`}
             cx="0"
             cy="0"
             r="1"
             gradientUnits="userSpaceOnUse"
-            gradientTransform="translate(15 12) rotate(48) scale(36)"
+            gradientTransform="translate(14 10) rotate(48) scale(39)"
           >
-            <stop offset="0%" stopColor="#60A5FA" stopOpacity="0.48" />
-            <stop offset="55%" stopColor="#4F46E5" stopOpacity="0.14" />
-            <stop offset="100%" stopColor="#0F172A" stopOpacity="0" />
+            <stop offset="0%" stopColor="#60A5FA" stopOpacity="0.54" />
+            <stop offset="54%" stopColor="#4F46E5" stopOpacity="0.16" />
+            <stop offset="100%" stopColor="#070D1D" stopOpacity="0" />
           </radialGradient>
-          <linearGradient id={`fl-rim-${uid}`} x1="6" y1="4" x2="42" y2="44" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.76" />
-            <stop offset="45%" stopColor="#93C5FD" stopOpacity="0.34" />
-            <stop offset="100%" stopColor="#818CF8" stopOpacity="0.54" />
+          <radialGradient
+            id={`fw-em-glow-${uid}`}
+            cx="0"
+            cy="0"
+            r="1"
+            gradientUnits="userSpaceOnUse"
+            gradientTransform="translate(33 35) rotate(45) scale(23)"
+          >
+            <stop offset="0%" stopColor="#10B981" stopOpacity="0.25" />
+            <stop offset="100%" stopColor="#10B981" stopOpacity="0" />
+          </radialGradient>
+          <linearGradient id={`fw-rim-${uid}`} x1="5" y1="3" x2="43" y2="45" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.82" />
+            <stop offset="46%" stopColor="#93C5FD" stopOpacity="0.32" />
+            <stop offset="100%" stopColor="#818CF8" stopOpacity="0.60" />
           </linearGradient>
-          <linearGradient id={`fl-top-${uid}`} x1="14" y1="12" x2="34" y2="36" gradientUnits="userSpaceOnUse">
+          <linearGradient id={`fw-top-sheen-${uid}`} x1="10" y1="4" x2="38" y2="4" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0" />
+            <stop offset="50%" stopColor="#FFFFFF" stopOpacity="0.52" />
+            <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+          </linearGradient>
+          <linearGradient id={`fw-blade-a-${uid}`} x1="12" y1="10" x2="31" y2="25" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stopColor="#FFFFFF" />
-            <stop offset="100%" stopColor="#DBEAFE" />
+            <stop offset="68%" stopColor="#E0F2FE" />
+            <stop offset="100%" stopColor="#BAE6FD" />
           </linearGradient>
-          <linearGradient id={`fl-mid-${uid}`} x1="18" y1="22" x2="31" y2="29" gradientUnits="userSpaceOnUse">
+          <linearGradient id={`fw-blade-b-${uid}`} x1="16" y1="23" x2="36" y2="39" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stopColor="#93C5FD" />
-            <stop offset="100%" stopColor="#38BDF8" />
+            <stop offset="58%" stopColor="#38BDF8" />
+            <stop offset="100%" stopColor="#6366F1" />
           </linearGradient>
-          <linearGradient id={`fl-node-${uid}`} x1="27" y1="29" x2="34" y2="36" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#38BDF8" />
-            <stop offset="100%" stopColor="#10B981" />
+          <linearGradient id={`fw-core-${uid}`} x1="20" y1="20" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#34D399" />
+            <stop offset="52%" stopColor="#38BDF8" />
+            <stop offset="100%" stopColor="#FFFFFF" />
           </linearGradient>
         </defs>
 
-        <rect x="1.5" y="1.5" width="45" height="45" rx="12.5" fill={`url(#fl-bg-${uid})`} />
-        <rect x="1.5" y="1.5" width="45" height="45" rx="12.5" fill={`url(#fl-glow-${uid})`} />
+        <rect x="1.75" y="1.75" width="44.5" height="44.5" rx="12.5" fill={`url(#fw-bg-${uid})`} />
+        <rect x="1.75" y="1.75" width="44.5" height="44.5" rx="12.5" fill={`url(#fw-glow-${uid})`} />
+        <rect x="1.75" y="1.75" width="44.5" height="44.5" rx="12.5" fill={`url(#fw-em-glow-${uid})`} />
+
         <motion.rect
-          x="1.5"
-          y="1.5"
-          width="45"
-          height="45"
+          x="1.75"
+          y="1.75"
+          width="44.5"
+          height="44.5"
           rx="12.5"
-          stroke={`url(#fl-rim-${uid})`}
-          strokeWidth="1.4"
+          stroke={`url(#fw-rim-${uid})`}
+          strokeWidth="1.35"
           initial={animateEntrance ? { pathLength: 0, opacity: 0.4 } : false}
           animate={{ pathLength: 1, opacity: 1 }}
           transition={{ duration: 0.72, ease: [0.22, 1, 0.36, 1] }}
         />
 
-        {/* Back Canvas Layer */}
+        {/* Architectural Chamfered Folio Glass Plane (Top-Right Fold Bevel, Zero Letters) */}
+        <motion.g
+          style={{ transformOrigin: '24px 24px' }}
+          initial={animateEntrance ? { scale: 0.84, opacity: 0 } : false}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ duration: 0.4, delay: animateEntrance ? 0.08 : 0 }}
+        >
+          <path
+            d="M 15.8 11.2 H 29.8 L 36.8 18.2 V 32.2 C 36.8 34.74 34.74 36.8 32.2 36.8 H 15.8 C 13.26 36.8 11.2 34.74 11.2 32.2 V 15.8 C 11.2 13.26 13.26 11.2 15.8 11.2 Z"
+            fill="#93C5FD"
+            fillOpacity="0.11"
+            stroke="#BAE6FD"
+            strokeOpacity="0.26"
+            strokeWidth="0.9"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M 29.8 11.2 V 15.8 C 29.8 17.12 30.88 18.2 32.2 18.2 H 36.8"
+            stroke="#BAE6FD"
+            strokeOpacity="0.34"
+            strokeWidth="0.85"
+            strokeLinejoin="round"
+          />
+        </motion.g>
+
+        {/* Upper-Left Luminous Prism Chevron (Zero Letters) */}
         <motion.path
-          d="M17.5 11.5H32.5C33.8807 11.5 35 12.6193 35 14V18.5L31.5 21.5H21.5V34.5C21.5 35.6046 20.6046 36.5 19.5 36.5H17.5V11.5Z"
-          fill="#93C5FD"
-          fillOpacity="0.18"
-          initial={animateEntrance ? { opacity: 0, x: -3 } : false}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.42, delay: animateEntrance ? 0.14 : 0 }}
+          d="M 24 9.0 L 32.2 17.2 L 28.0 21.4 L 24 17.4 L 15.6 25.8 L 11.4 21.6 Z"
+          fill={`url(#fw-blade-a-${uid})`}
+          stroke="#FFFFFF"
+          strokeOpacity="0.44"
+          strokeWidth="0.4"
+          strokeLinejoin="round"
+          className="transition-transform duration-300 group-hover:-translate-x-[0.65px] group-hover:-translate-y-[0.65px]"
+          initial={animateEntrance ? { opacity: 0, x: -3.5, y: -3.5 } : false}
+          animate={{ opacity: 1, x: 0, y: 0 }}
+          transition={{ type: 'spring', stiffness: 400, damping: 26, delay: animateEntrance ? 0.14 : 0 }}
         />
 
-        {/* Primary Folded Architectural F Prism */}
+        {/* Lower-Right Kinetic Sky-Indigo Prism Chevron */}
         <motion.path
-          d="M14 14.2C14 12.985 14.985 12 16.2 12H33.2C33.9 12 34.25 12.84 33.76 13.34L30.4 16.74C30.08 17.07 29.64 17.25 29.18 17.25H19.4V34.4C19.4 35.28 18.68 36 17.8 36H15.6C14.72 36 14 35.28 14 34.4V14.2Z"
-          fill={`url(#fl-top-${uid})`}
-          initial={animateEntrance ? { opacity: 0, y: 4 } : false}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ type: 'spring', stiffness: 380, damping: 28, delay: animateEntrance ? 0.18 : 0 }}
+          d="M 24 39.0 L 15.8 30.8 L 20.0 26.6 L 24 30.6 L 32.4 22.2 L 36.6 26.4 Z"
+          fill={`url(#fw-blade-b-${uid})`}
+          stroke="#E0F2FE"
+          strokeOpacity="0.32"
+          strokeWidth="0.4"
+          strokeLinejoin="round"
+          className="transition-transform duration-300 group-hover:translate-x-[0.65px] group-hover:translate-y-[0.65px]"
+          initial={animateEntrance ? { opacity: 0, x: 3.5, y: 3.5 } : false}
+          animate={{ opacity: 1, x: 0, y: 0 }}
+          transition={{ type: 'spring', stiffness: 400, damping: 26, delay: animateEntrance ? 0.2 : 0 }}
         />
 
-        {/* Secondary Aperture Mid-Bar */}
+        {/* Center Faceted Optical Core Diamond */}
         <motion.path
-          d="M19.4 22.1H29.4C30.06 22.1 30.4 22.9 29.93 23.36L26.85 26.44C26.57 26.72 26.19 26.88 25.8 26.88H19.4V22.1Z"
-          fill={`url(#fl-mid-${uid})`}
-          initial={animateEntrance ? { opacity: 0, x: -5 } : false}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ type: 'spring', stiffness: 380, damping: 28, delay: animateEntrance ? 0.28 : 0 }}
-        />
-
-        {/* Precision Studio Accent Pivot */}
-        <motion.rect
-          x="27.2"
-          y="29.6"
-          width="6.2"
-          height="6.2"
-          rx="2.1"
-          fill={`url(#fl-node-${uid})`}
-          initial={animateEntrance ? { scale: 0.3, opacity: 0 } : false}
+          d="M 24 19.6 L 28.4 24 L 24 28.4 L 19.6 24 Z"
+          fill={`url(#fw-core-${uid})`}
+          stroke="#FFFFFF"
+          strokeOpacity="0.7"
+          strokeWidth="0.45"
+          strokeLinejoin="round"
+          style={{ transformOrigin: '24px 24px' }}
+          className="transition-transform duration-500 ease-out group-hover:rotate-90"
+          initial={animateEntrance ? { scale: 0.25, rotate: -45, opacity: 0 } : false}
           animate={
             isLoading
-              ? { scale: [1, 1.18, 1], opacity: [0.9, 1, 0.9] }
-              : { scale: 1, opacity: 1 }
+              ? { scale: [1, 1.18, 1], opacity: [0.88, 1, 0.88], rotate: [0, 90, 180] }
+              : { scale: 1, rotate: 0, opacity: 1 }
           }
           transition={
             isLoading
-              ? { repeat: Infinity, duration: 1.4, ease: 'easeInOut' }
-              : { type: 'spring', stiffness: 460, damping: 22, delay: animateEntrance ? 0.34 : 0 }
+              ? { repeat: Infinity, duration: 1.9, ease: 'easeInOut' }
+              : { type: 'spring', stiffness: 460, damping: 22, delay: animateEntrance ? 0.28 : 0 }
           }
         />
 
+        {/* Curved Upper Specular Liquid Glass Rim Highlight */}
         <path
-          d="M12.5 5.4H35.5"
-          stroke="#FFFFFF"
-          strokeOpacity="0.32"
-          strokeWidth="1"
+          d="M 9.5 6.8 C 11.0 4.6 13.4 3.5 16.8 3.5 H 31.2 C 34.6 3.5 37.0 4.6 38.5 6.8"
+          stroke={`url(#fw-top-sheen-${uid})`}
+          strokeWidth="1.05"
           strokeLinecap="round"
         />
       </svg>
@@ -1320,7 +1368,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="text-xs font-bold text-slate-900 dark:text-white">
                         {platformMode === 'twa'
-                          ? 'Running Forma Studio APK (True TWA)'
+                          ? 'Running FileWorks APK (True TWA)'
                           : platformMode === 'pwa'
                           ? 'Installed Standalone PWA'
                           : 'Install Native-Feel App'}
@@ -1604,13 +1652,13 @@ export const LogoRadialRevealOverlay: React.FC<{
           className="relative flex flex-col items-center gap-2.5"
         >
           <span className="pointer-events-none absolute -inset-5 rounded-full bg-blue-500/20 dark:bg-blue-400/20 blur-2xl" />
-          <FormaLogo size="xl" animateEntrance={!isFlying} isLoading={!isFlying} />
+          <FileWorksLogo size="xl" animateEntrance={!isFlying} isLoading={!isFlying} />
           <motion.span
             animate={{ opacity: isFlying ? 0 : 1, y: isFlying ? -6 : 0 }}
             transition={{ duration: 0.22 }}
             className="text-xs font-extrabold tracking-tight font-display text-slate-900 dark:text-white whitespace-nowrap"
           >
-            Forma Studio
+            FileWorks
           </motion.span>
         </motion.div>
       </div>

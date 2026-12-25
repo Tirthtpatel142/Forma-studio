@@ -1,6 +1,6 @@
-/* Forma Studio Service Worker — Offline App-Shell & Local Asset Cache */
-const SHELL_CACHE = 'forma-studio-shell-v4';
-const RUNTIME_CACHE = 'forma-studio-runtime-v4';
+/* FileWorks Service Worker — Offline App-Shell & Local Asset Cache */
+const SHELL_CACHE = 'fileworks-shell-v6';
+const RUNTIME_CACHE = 'fileworks-runtime-v6';
 
 const CORE_SHELL_ASSETS = [
   './',
@@ -8,7 +8,7 @@ const CORE_SHELL_ASSETS = [
   './manifest.webmanifest',
   './favicon.svg',
   './favicon.ico',
-  './assets/forma-logo.png',
+  './assets/fileworks-logo.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',

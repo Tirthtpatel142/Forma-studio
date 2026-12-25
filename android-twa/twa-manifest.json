@@ -1,8 +1,8 @@
 {
-  "packageId": "studio.forma.app",
+  "packageId": "app.fileworks.twa",
   "host": "tirthtpatel142.github.io",
-  "name": "Forma Studio",
-  "launcherName": "Forma Studio",
+  "name": "FileWorks",
+  "launcherName": "FileWorks",
   "display": "standalone",
   "themeColor": "#0B1120",
   "themeColorDark": "#090D16",
@@ -19,7 +19,7 @@
   "splashScreenFadeOutDuration": 300,
   "signingKey": {
     "path": "./android.keystore",
-    "alias": "forma-studio"
+    "alias": "fileworks"
   },
   "appVersionName": "3.0.0",
   "appVersionCode": 3,

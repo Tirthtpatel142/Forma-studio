@@ -533,7 +533,7 @@ export const PDF_TOOLS: StudioTool[] = [
     engineLabel: 'HTML DOM Parser + pdf-lib',
     outputExt: 'pdf',
     params: [
-      { key: 'htmlSource', label: 'HTML Code Input', type: 'text', defaultValue: '<h1>Forma Studio Report</h1><p>Generated directly from semantic HTML markup into a high-precision vector PDF document.</p>' },
+      { key: 'htmlSource', label: 'HTML Code Input', type: 'text', defaultValue: '<h1>FileWorks Report</h1><p>Generated directly from semantic HTML markup into a high-precision vector PDF document.</p>' },
     ],
   },
   {
@@ -579,7 +579,7 @@ export const PDF_TOOLS: StudioTool[] = [
     engineLabel: 'pdf-lib Monospace/Serif Typesetter',
     outputExt: 'pdf',
     params: [
-      { key: 'plainText', label: 'Plain Text Content', type: 'text', defaultValue: 'Forma Studio — Plain Text to PDF Document.\nAll line breaks, paragraphs, and typography settings are preserved.' },
+      { key: 'plainText', label: 'Plain Text Content', type: 'text', defaultValue: 'FileWorks — Plain Text to PDF Document.\nAll line breaks, paragraphs, and typography settings are preserved.' },
       { key: 'fontSize', label: 'Font Size (pt)', type: 'range', defaultValue: 12, min: 8, max: 24, step: 1 },
     ],
   },
@@ -597,7 +597,7 @@ export const PDF_TOOLS: StudioTool[] = [
     engineLabel: '@pdfsmaller/pdf-encrypt-lite (RC4/AES)',
     outputExt: 'pdf',
     params: [
-      { key: 'userPassword', label: 'User Password (Required to Open)', type: 'text', defaultValue: 'forma2026' },
+      { key: 'userPassword', label: 'User Password (Required to Open)', type: 'text', defaultValue: 'fileworks2026' },
       { key: 'ownerPassword', label: 'Owner Password (Master Permissions)', type: 'text', defaultValue: 'admin2026' },
     ],
   },
@@ -613,7 +613,7 @@ export const PDF_TOOLS: StudioTool[] = [
     engineLabel: 'pdf-lib Clean Stream Rebuilder',
     outputExt: 'pdf',
     params: [
-      { key: 'currentPassword', label: 'Current Unlock Password', type: 'text', defaultValue: 'forma2026' },
+      { key: 'currentPassword', label: 'Current Unlock Password', type: 'text', defaultValue: 'fileworks2026' },
     ],
   },
   {
@@ -647,7 +647,7 @@ export const PDF_TOOLS: StudioTool[] = [
     engineLabel: 'pdf-lib Vector Overlay Stamp',
     outputExt: 'pdf',
     params: [
-      { key: 'watermarkText', label: 'Watermark Text', type: 'text', defaultValue: 'CONFIDENTIAL · FORMA STUDIO' },
+      { key: 'watermarkText', label: 'Watermark Text', type: 'text', defaultValue: 'CONFIDENTIAL · FILEWORKS' },
       { key: 'opacity', label: 'Opacity (%)', type: 'range', defaultValue: 25, min: 5, max: 90, step: 5 },
       { key: 'fontSize', label: 'Font Size (pt)', type: 'range', defaultValue: 38, min: 14, max: 80, step: 2 },
       { key: 'rotation', label: 'Watermark Angle (°)', type: 'range', defaultValue: -35, min: -180, max: 180, step: 5 },
@@ -699,7 +699,7 @@ export const PDF_TOOLS: StudioTool[] = [
     engineLabel: 'X.509 Seal + Web Crypto SHA-256',
     outputExt: 'pdf',
     params: [
-      { key: 'authority', label: 'Issuing Authority', type: 'text', defaultValue: 'Forma Trust Root CA G3' },
+      { key: 'authority', label: 'Issuing Authority', type: 'text', defaultValue: 'FileWorks Trust Root CA G3' },
       { key: 'lockAfterCertify', label: 'Lock document against modifications', type: 'boolean', defaultValue: true },
     ],
   },
@@ -989,8 +989,8 @@ export const PDF_TOOLS: StudioTool[] = [
     engineLabel: 'pdf-lib Info & XMP Dictionary Editor',
     outputExt: 'pdf',
     params: [
-      { key: 'title', label: 'Document Title', type: 'text', defaultValue: 'Forma Studio Official Specification' },
-      { key: 'author', label: 'Author / Organization', type: 'text', defaultValue: 'Forma Studio Architecture Team' },
+      { key: 'title', label: 'Document Title', type: 'text', defaultValue: 'FileWorks Official Specification' },
+      { key: 'author', label: 'Author / Organization', type: 'text', defaultValue: 'FileWorks Architecture Team' },
       { key: 'subject', label: 'Subject', type: 'text', defaultValue: 'Unified PDF & Image Processing' },
       { key: 'keywords', label: 'Keywords (comma-separated)', type: 'text', defaultValue: 'PDF, Architecture, Studio, ISO' },
     ],
@@ -1040,7 +1040,7 @@ export const PDF_TOOLS: StudioTool[] = [
     engineLabel: 'pdf-lib Running Header & Footer Engine',
     outputExt: 'pdf',
     params: [
-      { key: 'headerText', label: 'Header Text', type: 'text', defaultValue: 'Forma Studio — Official Specification' },
+      { key: 'headerText', label: 'Header Text', type: 'text', defaultValue: 'FileWorks — Official Specification' },
       { key: 'footerText', label: 'Footer Text', type: 'text', defaultValue: 'Confidential — Internal Review Copy' },
       { key: 'fontSize', label: 'Text Size (pt)', type: 'range', defaultValue: 9, min: 6, max: 16, step: 1 },
     ],
@@ -1248,7 +1248,7 @@ export const PDF_TOOLS: StudioTool[] = [
     outputExt: 'pdf',
     params: [
       { key: 'invoiceNumber', label: 'Invoice / Receipt Number', type: 'text', defaultValue: 'INV-2026-0842' },
-      { key: 'vendorName', label: 'From (Company / Issuer Name)', type: 'text', defaultValue: 'Forma Studio Engineering LLC' },
+      { key: 'vendorName', label: 'From (Company / Issuer Name)', type: 'text', defaultValue: 'FileWorks Engineering LLC' },
       { key: 'clientName', label: 'Bill To (Client / Customer Name)', type: 'text', defaultValue: 'Acme Global Enterprises Inc.' },
       {
         key: 'lineItemsText',
@@ -1709,7 +1709,7 @@ export const IMAGE_TOOLS: StudioTool[] = [
     outputExt: 'jpg',
     params: [
       { key: 'stripGps', label: 'Strip all GPS & Location coordinates', type: 'boolean', defaultValue: true },
-      { key: 'copyrightNotice', label: 'Optional Clean Copyright Tag', type: 'text', defaultValue: 'Cleared via Forma Studio Privacy Cleaner' },
+      { key: 'copyrightNotice', label: 'Optional Clean Copyright Tag', type: 'text', defaultValue: 'Cleared via FileWorks Privacy Cleaner' },
     ],
   },
   {
@@ -1737,7 +1737,7 @@ export const IMAGE_TOOLS: StudioTool[] = [
           { label: '104 · Camellia-256 / AES-GCM Quantum-Hardened Profile', value: 'CAMELLIA-AES-HYBRID-104' },
         ],
       },
-      { key: 'passphrase', label: 'Encryption Passphrase', type: 'text', defaultValue: 'forma-vault-key-2026' },
+      { key: 'passphrase', label: 'Encryption Passphrase', type: 'text', defaultValue: 'fileworks-vault-key-2026' },
     ],
   },
   {
@@ -1752,7 +1752,7 @@ export const IMAGE_TOOLS: StudioTool[] = [
     engineLabel: 'Authenticated Web Crypto Decryptor',
     outputExt: 'png',
     params: [
-      { key: 'passphrase', label: 'Decryption Passphrase', type: 'text', defaultValue: 'forma-vault-key-2026' },
+      { key: 'passphrase', label: 'Decryption Passphrase', type: 'text', defaultValue: 'fileworks-vault-key-2026' },
     ],
   },
   {
@@ -1767,7 +1767,7 @@ export const IMAGE_TOOLS: StudioTool[] = [
     engineLabel: 'Canvas Typography & Tiled Stamp Engine',
     outputExt: 'png',
     params: [
-      { key: 'text', label: 'Watermark Text', type: 'text', defaultValue: '© FORMA STUDIO · DO NOT REPRODUCE' },
+      { key: 'text', label: 'Watermark Text', type: 'text', defaultValue: '© FILEWORKS · DO NOT REPRODUCE' },
       { key: 'opacity', label: 'Watermark Opacity (%)', type: 'range', defaultValue: 45, min: 10, max: 100, step: 5 },
       { key: 'tiled', label: 'Repeat diagonal anti-theft grid', type: 'boolean', defaultValue: true },
     ],
@@ -1852,7 +1852,7 @@ export const IMAGE_TOOLS: StudioTool[] = [
     engineLabel: 'ISO/IEC 18004 QR Matrix Generator',
     outputExt: 'png',
     params: [
-      { key: 'qrContent', label: 'URL, Text, or Wi-Fi String', type: 'text', defaultValue: 'https://forma.studio' },
+      { key: 'qrContent', label: 'URL, Text, or Wi-Fi String', type: 'text', defaultValue: 'https://fileworks.app' },
       { key: 'fgColor', label: 'Foreground Module Color', type: 'color', defaultValue: '#0F172A' },
       { key: 'bgColor', label: 'Background Color', type: 'color', defaultValue: '#FFFFFF' },
     ],
@@ -2231,7 +2231,7 @@ export const IMAGE_TOOLS: StudioTool[] = [
     outputExt: 'png',
     params: [
       { key: 'columns', label: 'Grid Columns', type: 'number', defaultValue: 3, min: 2, max: 6 },
-      { key: 'sheetTitle', label: 'Proof Sheet Header Title', type: 'text', defaultValue: 'FORMA STUDIO · ARCHIVAL CONTACT PROOF SHEET' },
+      { key: 'sheetTitle', label: 'Proof Sheet Header Title', type: 'text', defaultValue: 'FILEWORKS · ARCHIVAL CONTACT PROOF SHEET' },
       { key: 'showCaptions', label: 'Print Frame Number, Filename & Dimensions', type: 'boolean', defaultValue: true },
     ],
   },
@@ -2444,7 +2444,7 @@ export const IMAGE_TOOLS: StudioTool[] = [
           { label: 'Code128 Barcode (1D Linear)', value: 'code128' },
         ],
       },
-      { key: 'payloadText', label: 'Text / URL Payload', type: 'text', defaultValue: 'https://formastudio.app/verify' },
+      { key: 'payloadText', label: 'Text / URL Payload', type: 'text', defaultValue: 'https://fileworks.app/verify' },
       { key: 'sizePx', label: 'Output Size (128–512 px)', type: 'range', defaultValue: 320, min: 128, max: 512, step: 16 },
       { key: 'fgColor', label: 'Foreground Ink Color', type: 'color', defaultValue: '#0F172A' },
       { key: 'bgColor', label: 'Background Fill Color', type: 'color', defaultValue: '#FFFFFF' },

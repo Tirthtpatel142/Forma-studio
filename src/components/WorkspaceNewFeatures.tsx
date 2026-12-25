@@ -541,7 +541,7 @@ export const CustomPresetsAndNamingBar: React.FC<{
                 <input
                   ref={recipeInputRef}
                   type="file"
-                  accept=".json,.forma-recipe.json"
+                  accept=".json,.fileworks-recipe.json,.forma-recipe.json"
                   className="hidden"
                   onChange={(e) => {
                     const f = e.target.files?.[0];
@@ -1357,7 +1357,7 @@ export const StudioScratchpadDrawer: React.FC<{
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `forma-scratchpad-${new Date().toISOString().slice(0, 10)}.txt`;
+    a.download = `fileworks-scratchpad-${new Date().toISOString().slice(0, 10)}.txt`;
     document.body.appendChild(a);
     a.click();
     a.remove();

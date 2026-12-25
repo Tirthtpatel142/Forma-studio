@@ -824,7 +824,7 @@ export const SystemAndLogsView: React.FC<SystemAndLogsViewProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'forma_studio_history_log.csv';
+    a.download = 'fileworks_history_log.csv';
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -844,7 +844,7 @@ export const SystemAndLogsView: React.FC<SystemAndLogsViewProps> = ({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `forma_studio_completed_outputs_${completedOutputs.length}_files.zip`;
+      a.download = `fileworks_completed_outputs_${completedOutputs.length}_files.zip`;
       a.click();
       URL.revokeObjectURL(url);
     } finally {

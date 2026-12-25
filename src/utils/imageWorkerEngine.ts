@@ -851,7 +851,7 @@ export async function executeImageStudioTool(
 
   // #37 QR Code Generator (Standalone generator)
   if (toolId === 'img-37-qr-generator') {
-    const qrText = String(params.qrContent || 'https://forma.studio');
+    const qrText = String(params.qrContent || 'https://fileworks.app');
     const qrDataUrl = await QRCode.toDataURL(qrText, {
       width: 512,
       margin: 2,
@@ -876,7 +876,7 @@ export async function executeImageStudioTool(
   // #60 QR Code & Barcode Generator / Scanner (Standalone Generate Mode)
   if (toolId === 'img-60-qr-barcode-studio' && String(params.mode || 'generate') === 'generate') {
     const codeType = String(params.codeType || 'qr');
-    const payload = String(params.payload || 'https://forma.studio');
+    const payload = String(params.payload || 'https://fileworks.app');
     const sizePx = Math.max(128, Math.min(512, Number(params.sizePx) || 320));
     const fgColor = String(params.fgColor || '#0F172A');
     const bgColor = String(params.bgColor || '#FFFFFF');
@@ -1473,7 +1473,7 @@ export async function executeImageStudioTool(
   // #29 EXIF Metadata Editor / Cleaner
   if (toolId === 'img-29-exif-cleaner') {
     const stripGps = Boolean(params.stripGps ?? true);
-    const copyrightNotice = String(params.copyrightNotice || 'Cleared via Forma Studio Privacy Cleaner');
+    const copyrightNotice = String(params.copyrightNotice || 'Cleared via FileWorks Privacy Cleaner');
     const cleanCanvas = document.createElement('canvas');
     cleanCanvas.width = srcW;
     cleanCanvas.height = srcH;
@@ -1526,7 +1526,7 @@ export async function executeImageStudioTool(
     c.height = srcH;
     const ctx = c.getContext('2d')!;
     ctx.drawImage(img, 0, 0);
-    const label = String(params.text || '© FORMA STUDIO · DO NOT REPRODUCE');
+    const label = String(params.text || '© FILEWORKS · DO NOT REPRODUCE');
     const alpha = Math.max(0.1, Math.min(1, (Number(params.opacity) || 45) / 100));
     const tiled = Boolean(params.tiled ?? true);
 
@@ -2116,7 +2116,7 @@ export async function executeImageStudioTool(
 
     sCtx.fillStyle = '#475569';
     sCtx.font = 'bold 20px monospace';
-    sCtx.fillText(`FORMA BIOMETRIC SHEET · ${spec.label.toUpperCase()} · ${photoCount} PRINTS ON 4×6" (300 DPI)`, 40, sheetH - 22);
+    sCtx.fillText(`FILEWORKS BIOMETRIC SHEET · ${spec.label.toUpperCase()} · ${photoCount} PRINTS ON 4×6" (300 DPI)`, 40, sheetH - 22);
 
     const url = sheetCanvas.toDataURL('image/png');
     if (onProgress) onProgress(100);
@@ -2341,7 +2341,7 @@ export async function executeImageStudioTool(
 
     const cols = Math.max(2, Math.min(6, Number(params.columns) || 3));
     const rows = Math.max(1, Math.ceil(loadedImgs.length / cols));
-    const sheetTitle = String(params.sheetTitle || 'FORMA STUDIO · ARCHIVAL CONTACT PROOF SHEET');
+    const sheetTitle = String(params.sheetTitle || 'FILEWORKS · ARCHIVAL CONTACT PROOF SHEET');
     const showCaptions = Boolean(params.showCaptions ?? true);
 
     const cellW = 360;
@@ -2545,7 +2545,7 @@ export async function executeImageStudioTool(
         summary: dec.valid ? `Extracted ${dec.byteLength} bytes from Stego PNG.` : dec.error || 'No message found.',
       };
     }
-    const secretMessage = String(params.secretMessage || 'Forma Studio LSB Secret Payload');
+    const secretMessage = String(params.secretMessage || 'FileWorks LSB Secret Payload');
     const enc = encodeLsbStegoRgba(rgba, srcW, srcH, secretMessage, passphrase);
     const c = document.createElement('canvas');
     c.width = srcW;

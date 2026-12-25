@@ -203,7 +203,7 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
   // Tool #60: QR Code & Barcode Generator / Scanner State
   // ============================================================================
   const [t60Mode, setT60Mode] = useState<'generate' | 'scan'>('generate');
-  const [t60InputText, setT60InputText] = useState<string>('https://forma.studio');
+  const [t60InputText, setT60InputText] = useState<string>('https://fileworks.app');
   const [t60CodeType, setT60CodeType] = useState<'qr' | 'code128'>('qr');
   const [t60Size, setT60Size] = useState<number>(320);
   const [t60FgColor, setT60FgColor] = useState<string>('#0F172A');
@@ -1917,21 +1917,21 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={() => setT60InputText('https://forma.studio')}
+                        onClick={() => setT60InputText('https://fileworks.app')}
                         className="px-2 py-0.5 text-[10px] font-mono glass-well hover:border-indigo-500 rounded-full transition-colors"
                       >
                         URL
                       </button>
                       <button
                         type="button"
-                        onClick={() => setT60InputText('WIFI:S:FormaStudio5G;T:WPA;P:Precision2026;;')}
+                        onClick={() => setT60InputText('WIFI:S:FileWorks5G;T:WPA;P:Precision2026;;')}
                         className="px-2 py-0.5 text-[10px] font-mono glass-well hover:border-indigo-500 rounded-full transition-colors"
                       >
                         Wi-Fi
                       </button>
                       <button
                         type="button"
-                        onClick={() => setT60InputText('FORMA-INV-2026-089')}
+                        onClick={() => setT60InputText('FW-INV-2026-089')}
                         className="px-2 py-0.5 text-[10px] font-mono glass-well hover:border-indigo-500 rounded-full transition-colors"
                       >
                         SKU

@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import {
-  FormaLogo,
+  FileWorksLogo,
   AnimatedCircularIcon,
   AnimatedSelfDrawCheckmark,
   LiquidThemeBubbleSwitch,
@@ -452,7 +452,7 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
         onClose?.();
       } else {
         setInfoMsg(
-          'No active Chrome browser session found yet. Sign in on the Forma Studio website tab first, then return here.'
+          'No active Chrome browser session found yet. Sign in on the FileWorks website tab first, then return here.'
         );
       }
     } finally {
@@ -584,7 +584,7 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Sign in via Forma Studio in Chrome first to unlock your full profile automatically.
+                  Sign in via FileWorks in Chrome first to unlock your full profile automatically.
                 </p>
               </div>
             </div>
@@ -1091,12 +1091,12 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
           >
             {authStage === 'waiting' ? (
               <>
-                <FormaLogo size="lg" isLoading />
+                <FileWorksLogo size="lg" isLoading />
                 <div className="text-sm font-bold text-slate-900 dark:text-white font-display">
                   Please wait...
                 </div>
                 <div className="text-xs text-slate-500 dark:text-slate-400">
-                  Preparing your isolated Forma Studio workspace
+                  Preparing your isolated FileWorks workspace
                 </div>
               </>
             ) : (
@@ -1151,11 +1151,11 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
                   <ChevronLeft className="w-4 h-4" />
                 </button>
               ) : (
-                <FormaLogo size="sm" animateEntrance />
+                <FileWorksLogo size="sm" animateEntrance />
               )}
               <div className="min-w-0">
                 <div className="text-[10px] font-mono uppercase tracking-wider text-blue-100/90">
-                  Forma Studio
+                  FileWorks
                 </div>
                 <h1 className="text-base font-bold font-display leading-tight truncate">
                   {activeTab === 'signin'
@@ -1235,9 +1235,9 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
             }`}
           >
             <div className="flex items-center gap-2 mb-2">
-              <FormaLogo size="xs" />
+              <FileWorksLogo size="xs" />
               <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-                Forma Studio
+                FileWorks
               </span>
             </div>
             <h1 className="text-lg lg:text-xl font-bold text-slate-900 dark:text-white font-display">
@@ -1264,9 +1264,9 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
             }`}
           >
             <div className="flex items-center gap-2 mb-2">
-              <FormaLogo size="xs" />
+              <FileWorksLogo size="xs" />
               <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                Forma Studio
+                FileWorks
               </span>
             </div>
             <h1 className="text-lg lg:text-xl font-bold text-slate-900 dark:text-white font-display">
@@ -1308,13 +1308,13 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
                   transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                   className="relative z-10 max-w-xs space-y-4 flex flex-col items-center"
                 >
-                  <FormaLogo size="xl" />
+                  <FileWorksLogo size="xl" />
                   <div className="space-y-1.5">
                     <h2 className="text-2xl font-extrabold font-display tracking-tight">
                       Welcome Back!
                     </h2>
                     <p className="text-xs text-blue-100/90 leading-relaxed">
-                      Already have an account? Sign in to pick up where you left off in Forma Studio.
+                      Already have an account? Sign in to pick up where you left off in FileWorks.
                     </p>
                   </div>
                   <button
@@ -1334,13 +1334,13 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
                   transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                   className="relative z-10 max-w-xs space-y-4 flex flex-col items-center"
                 >
-                  <FormaLogo size="xl" />
+                  <FileWorksLogo size="xl" />
                   <div className="space-y-1.5">
                     <h2 className="text-2xl font-extrabold font-display tracking-tight">
                       Hello, Friend!
                     </h2>
                     <p className="text-xs text-blue-100/90 leading-relaxed">
-                      Enter your details and start working faster with Forma Studio.
+                      Enter your details and start working faster with FileWorks.
                     </p>
                   </div>
                   <button
@@ -1367,7 +1367,7 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
         className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md scroll-lock-backdrop"
         role="dialog"
         aria-modal="true"
-        aria-label="Forma Studio Authentication"
+        aria-label="FileWorks Authentication"
         onClick={(e) => {
           if (e.target === e.currentTarget) onClose?.();
         }}
@@ -1418,10 +1418,10 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
             transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
             className="flex items-center gap-2.5 mb-3.5"
           >
-            <FormaLogo size="md" animateEntrance />
+            <FileWorksLogo size="md" animateEntrance />
             <div>
               <div className="text-base sm:text-lg font-extrabold tracking-tight font-display text-slate-900 dark:text-white leading-none">
-                Forma Studio
+                FileWorks
               </div>
               <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1">
                 <ShieldCheck className="w-3 h-3 text-emerald-500 shrink-0" />

@@ -1,67 +1,105 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="512" height="512" fill="none">
   <defs>
-    <linearGradient id="forma-bg" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#0F172A" />
-      <stop offset="52%" stop-color="#1E3A8A" />
-      <stop offset="100%" stop-color="#4338CA" />
+    <linearGradient id="fw-bg" x1="3" y1="3" x2="45" y2="45" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#070D1D" />
+      <stop offset="52%" stop-color="#172E6E" />
+      <stop offset="100%" stop-color="#3730A3" />
     </linearGradient>
-    <radialGradient id="forma-glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(15 12) rotate(48) scale(36)">
-      <stop offset="0%" stop-color="#60A5FA" stop-opacity="0.48" />
-      <stop offset="55%" stop-color="#4F46E5" stop-opacity="0.14" />
-      <stop offset="100%" stop-color="#0F172A" stop-opacity="0" />
+    <radialGradient id="fw-glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(14 10) rotate(48) scale(39)">
+      <stop offset="0%" stop-color="#60A5FA" stop-opacity="0.54" />
+      <stop offset="54%" stop-color="#4F46E5" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#070D1D" stop-opacity="0" />
     </radialGradient>
-    <linearGradient id="forma-rim" x1="6" y1="4" x2="42" y2="44" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.72" />
-      <stop offset="45%" stop-color="#93C5FD" stop-opacity="0.34" />
-      <stop offset="100%" stop-color="#818CF8" stop-opacity="0.52" />
+    <radialGradient id="fw-emerald-glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(33 35) rotate(45) scale(23)">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.25" />
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="fw-rim" x1="5" y1="3" x2="43" y2="45" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.82" />
+      <stop offset="46%" stop-color="#93C5FD" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#818CF8" stop-opacity="0.60" />
     </linearGradient>
-    <linearGradient id="forma-top-ribbon" x1="14" y1="12" x2="34" y2="36" gradientUnits="userSpaceOnUse">
+    <linearGradient id="fw-top-sheen" x1="10" y1="4" x2="38" y2="4" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0" />
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.52" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="fw-blade-a" x1="12" y1="10" x2="31" y2="25" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#FFFFFF" />
-      <stop offset="100%" stop-color="#DBEAFE" />
+      <stop offset="68%" stop-color="#E0F2FE" />
+      <stop offset="100%" stop-color="#BAE6FD" />
     </linearGradient>
-    <linearGradient id="forma-mid-ribbon" x1="18" y1="22" x2="31" y2="29" gradientUnits="userSpaceOnUse">
+    <linearGradient id="fw-blade-b" x1="16" y1="23" x2="36" y2="39" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#93C5FD" />
-      <stop offset="100%" stop-color="#38BDF8" />
+      <stop offset="58%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#6366F1" />
     </linearGradient>
-    <linearGradient id="forma-accent-node" x1="27" y1="29" x2="34" y2="36" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#38BDF8" />
-      <stop offset="100%" stop-color="#10B981" />
+    <linearGradient id="fw-core" x1="20" y1="20" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399" />
+      <stop offset="52%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#FFFFFF" />
     </linearGradient>
   </defs>
 
-  <!-- Sculpted Liquid Glass Squircle Base -->
-  <rect x="2.5" y="2.5" width="43" height="43" rx="12" fill="url(#forma-bg)" />
-  <rect x="2.5" y="2.5" width="43" height="43" rx="12" fill="url(#forma-glow)" />
-  <rect x="2.5" y="2.5" width="43" height="43" rx="12" stroke="url(#forma-rim)" stroke-width="1.35" />
+  <!-- Liquid Glass Obsidian Squircle Chassis -->
+  <rect x="1.75" y="1.75" width="44.5" height="44.5" rx="12.5" fill="url(#fw-bg)" />
+  <rect x="1.75" y="1.75" width="44.5" height="44.5" rx="12.5" fill="url(#fw-glow)" />
+  <rect x="1.75" y="1.75" width="44.5" height="44.5" rx="12.5" fill="url(#fw-emerald-glow)" />
+  <rect x="1.75" y="1.75" width="44.5" height="44.5" rx="12.5" stroke="url(#fw-rim)" stroke-width="1.35" />
 
-  <!-- Subtle Back Canvas Layer (Architectural Depth) -->
+  <!-- Architectural Chamfered Folio Glass Plane (Top-Right Fold Bevel, Zero Letters) -->
   <path
-    d="M17.5 11.5H32.5C33.8807 11.5 35 12.6193 35 14V18.5L31.5 21.5H21.5V34.5C21.5 35.6046 20.6046 36.5 19.5 36.5H17.5V11.5Z"
+    d="M 15.8 11.2 H 29.8 L 36.8 18.2 V 32.2 C 36.8 34.74 34.74 36.8 32.2 36.8 H 15.8 C 13.26 36.8 11.2 34.74 11.2 32.2 V 15.8 C 11.2 13.26 13.26 11.2 15.8 11.2 Z"
     fill="#93C5FD"
-    fill-opacity="0.16"
+    fill-opacity="0.11"
+    stroke="#BAE6FD"
+    stroke-opacity="0.26"
+    stroke-width="0.9"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M 29.8 11.2 V 15.8 C 29.8 17.12 30.88 18.2 32.2 18.2 H 36.8"
+    stroke="#BAE6FD"
+    stroke-opacity="0.34"
+    stroke-width="0.85"
+    stroke-linejoin="round"
   />
 
-  <!-- Primary Folded Architectural F Prism -->
+  <!-- Upper-Left Luminous Prism Chevron -->
   <path
-    d="M14 14.2C14 12.985 14.985 12 16.2 12H33.2C33.9 12 34.25 12.84 33.76 13.34L30.4 16.74C30.08 17.07 29.64 17.25 29.18 17.25H19.4V34.4C19.4 35.28 18.68 36 17.8 36H15.6C14.72 36 14 35.28 14 34.4V14.2Z"
-    fill="url(#forma-top-ribbon)"
-  />
-
-  <!-- Secondary Refractive Aperture Mid-Bar -->
-  <path
-    d="M19.4 22.1H29.4C30.06 22.1 30.4 22.9 29.93 23.36L26.85 26.44C26.57 26.72 26.19 26.88 25.8 26.88H19.4V22.1Z"
-    fill="url(#forma-mid-ribbon)"
-  />
-
-  <!-- Precision Studio Focal Node (Harmonizes Blue/Sky/Emerald) -->
-  <rect x="27.2" y="29.6" width="6.2" height="6.2" rx="2.1" fill="url(#forma-accent-node)" />
-
-  <!-- Top Liquid Glass Specular Glint -->
-  <path
-    d="M12.5 5.4H35.5"
+    d="M 24 9.0 L 32.2 17.2 L 28.0 21.4 L 24 17.4 L 15.6 25.8 L 11.4 21.6 Z"
+    fill="url(#fw-blade-a)"
     stroke="#FFFFFF"
+    stroke-opacity="0.44"
+    stroke-width="0.4"
+    stroke-linejoin="round"
+  />
+
+  <!-- Mirror Lower-Right Kinetic Sky-Indigo Prism Chevron -->
+  <path
+    d="M 24 39.0 L 15.8 30.8 L 20.0 26.6 L 24 30.6 L 32.4 22.2 L 36.6 26.4 Z"
+    fill="url(#fw-blade-b)"
+    stroke="#E0F2FE"
     stroke-opacity="0.32"
-    stroke-width="1"
+    stroke-width="0.4"
+    stroke-linejoin="round"
+  />
+
+  <!-- Center Faceted Optical Core Diamond -->
+  <path
+    d="M 24 19.6 L 28.4 24 L 24 28.4 L 19.6 24 Z"
+    fill="url(#fw-core)"
+    stroke="#FFFFFF"
+    stroke-opacity="0.7"
+    stroke-width="0.45"
+    stroke-linejoin="round"
+  />
+
+  <!-- Curved Upper Specular Liquid Glass Edge Highlight -->
+  <path
+    d="M 9.5 6.8 C 11.0 4.6 13.4 3.5 16.8 3.5 H 31.2 C 34.6 3.5 37.0 4.6 38.5 6.8"
+    stroke="url(#fw-top-sheen)"
+    stroke-width="1.05"
     stroke-linecap="round"
   />
 </svg>

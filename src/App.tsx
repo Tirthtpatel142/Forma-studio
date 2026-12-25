@@ -67,7 +67,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import {
-  FormaLogo,
+  FileWorksLogo,
   AnimatedCircularIcon,
   AnimatedSelfDrawCheckmark,
   MorphActionButton,
@@ -308,12 +308,12 @@ function buildDefaultParams(tool: StudioTool): Record<string, any> {
 export default function App() {
   return (
     <AuthProvider>
-      <FormaStudioWorkspace />
+      <FileWorksWorkspace />
     </AuthProvider>
   );
 }
 
-function FormaStudioWorkspace() {
+function FileWorksWorkspace() {
   const { user, isGuest, loading: authLoading, exitGuestMode, logout } = useAuth();
   const [isGuestAuthModalOpen, setIsGuestAuthModalOpen] = useState<boolean>(false);
   const [authGatePromptMessage, setAuthGatePromptMessage] = useState<string | null>(null);
@@ -577,7 +577,7 @@ function FormaStudioWorkspace() {
   const handleTriggerPwaInstall = async () => {
     const outcome = await pwaInstall.triggerInstall();
     if (outcome === 'accepted') {
-      pushToast('Forma Studio installed! Launch anytime from your home screen.', 'success');
+      pushToast('FileWorks installed! Launch anytime from your home screen.', 'success');
     } else if (outcome === 'manual-ios') {
       pushToast(
         'iOS Install: Tap the Share button in Safari, then choose "Add to Home Screen".',
@@ -1344,7 +1344,7 @@ function FormaStudioWorkspace() {
           {visualMeta?.headerFooter?.headerText && (
             <div className="text-[10px] font-mono text-slate-500 border-b border-slate-200/80 pb-1.5 mb-3 flex items-center justify-between z-10">
               <span>{visualMeta.headerFooter.headerText}</span>
-              <span>Forma Document Engine</span>
+              <span>FileWorks PDF Engine</span>
             </div>
           )}
 
@@ -1458,7 +1458,7 @@ function FormaStudioWorkspace() {
             visualMeta?.pageNumbering ||
             visualMeta?.batesStamp) && (
             <div className="mt-4 pt-2 border-t border-slate-200/90 flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-slate-600 z-10">
-              <span>{visualMeta?.headerFooter?.footerText || 'Forma Studio PDF Output'}</span>
+              <span>{visualMeta?.headerFooter?.footerText || 'FileWorks PDF Output'}</span>
               <div className="flex items-center gap-3 font-bold text-slate-800">
                 {visualMeta?.batesStamp && (
                   <span className="px-1.5 py-0.5 bg-slate-200 rounded text-slate-900">
@@ -2007,7 +2007,7 @@ function FormaStudioWorkspace() {
         });
         if (completionAlertsEnabled || selectedFilesPayload.length > 1) {
           pushToast(
-            `Forma Studio — Ready: Your processed PDF (${res.fileName}) is ready to download.`,
+            `FileWorks — Ready: Your processed PDF (${res.fileName}) is ready to download.`,
             'success'
           );
         }
@@ -2163,7 +2163,7 @@ function FormaStudioWorkspace() {
         });
         if (completionAlertsEnabled || orderedImages.length > 1) {
           pushToast(
-            `Forma Studio — Ready: Your processed image (${res.fileName}) is ready to download.`,
+            `FileWorks — Ready: Your processed image (${res.fileName}) is ready to download.`,
             'success'
           );
         }
@@ -2279,7 +2279,7 @@ function FormaStudioWorkspace() {
       }
 
       const zipBytes = await zip.generateAsync({ type: 'uint8array' });
-      const bundleName = `forma_batch_${activeTool.id}_${queue.length}_files.zip`;
+      const bundleName = `fileworks_batch_${activeTool.id}_${queue.length}_files.zip`;
       triggerDownloadBytes(bundleName, 'application/zip', zipBytes);
       pushToast(`Batch exported ${queue.length} processed files (${bundleName})`, 'success');
     } catch (err: any) {
@@ -2318,14 +2318,14 @@ function FormaStudioWorkspace() {
         if (canShareFiles) {
           await navigator.share({
             files: [file],
-            title: `Forma Studio — ${activeRes.fileName}`,
-            text: `Processed with #${activeTool.number} ${activeTool.name} on Forma Studio`,
+            title: `FileWorks — ${activeRes.fileName}`,
+            text: `Processed with #${activeTool.number} ${activeTool.name} on FileWorks`,
           });
           pushToast(`Shared "${activeRes.fileName}"`, 'success');
           return;
         }
         await navigator.share({
-          title: `Forma Studio — ${activeRes.fileName}`,
+          title: `FileWorks — ${activeRes.fileName}`,
           text: `${activeTool.name} output (${(activeRes.bytes.byteLength / 1024).toFixed(1)} KB)`,
         });
         pushToast('Shared summary via native share sheet.', 'info');
@@ -2425,7 +2425,7 @@ function FormaStudioWorkspace() {
     });
     const bytes = new TextEncoder().encode(rawJson);
     triggerDownloadBytes(
-      `forma_workspace_recipe_${new Date().toISOString().slice(0, 10)}.forma-recipe.json`,
+      `fileworks_workspace_recipe_${new Date().toISOString().slice(0, 10)}.fileworks-recipe.json`,
       'application/json',
       bytes
     );
@@ -2811,7 +2811,7 @@ function FormaStudioWorkspace() {
         enabledByUser: completionAlertsEnabled,
       });
       pushToast(
-        `Forma Studio — Ready: Your processed pipeline output (${currentName}) is ready to download.`,
+        `FileWorks — Ready: Your processed pipeline output (${currentName}) is ready to download.`,
         'success'
       );
     } catch (err: any) {
@@ -3122,10 +3122,10 @@ function FormaStudioWorkspace() {
       <div className="px-3 py-2.5 border-b border-slate-200/75 dark:border-slate-800/80 space-y-2.5 shrink-0">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <FormaLogo size="sm" />
+            <FileWorksLogo size="sm" />
             <div className="min-w-0">
               <div className="text-xs font-extrabold tracking-tight text-slate-900 dark:text-white font-display truncate">
-                Forma Studio
+                FileWorks
               </div>
               <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate">
                 {activeSection === 'extra'
@@ -3441,9 +3441,9 @@ function FormaStudioWorkspace() {
           {authLoading ? (
             <div className="h-full flex items-center justify-center relative">
               <div className="glass-card rounded-2xl px-8 py-7 flex flex-col items-center gap-3.5">
-                <FormaLogo size="lg" isLoading animateEntrance />
+                <FileWorksLogo size="lg" isLoading animateEntrance />
                 <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
-                  Initializing Forma Studio Security Gate...
+                  Initializing FileWorks Security Gate...
                 </div>
               </div>
             </div>
@@ -3512,7 +3512,7 @@ function FormaStudioWorkspace() {
           className="mx-2 sm:mx-3 mt-2 sm:mt-2.5 px-2.5 sm:px-3.5 lg:px-4 py-1.5 rounded-2xl glass-panel border shrink-0 z-30"
         >
           <div className="flex items-center justify-between gap-1.5 sm:gap-2">
-            {/* Left: Mobile Drawer Trigger + Brand-New Animated Forma Studio Logo */}
+            {/* Left: Mobile Drawer Trigger + Brand-New Animated FileWorks Logo */}
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0">
               {(activeSection === 'pdf' ||
                 activeSection === 'image' ||
@@ -3535,9 +3535,9 @@ function FormaStudioWorkspace() {
                 }}
                 className="flex items-center gap-2 text-sm xl:text-base font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0 font-display group"
               >
-                <FormaLogo size="sm" />
-                <span className="md:hidden lg:inline">Forma Studio</span>
-                <span className="hidden md:inline lg:hidden">Forma</span>
+                <FileWorksLogo size="sm" />
+                <span className="md:hidden lg:inline">FileWorks</span>
+                <span className="hidden md:inline lg:hidden">FileWorks</span>
               </a>
             </div>
 
@@ -4088,7 +4088,7 @@ function FormaStudioWorkspace() {
                     </AnimatePresence>
 
                     <div className="flex flex-col items-center gap-1.5 shrink-0">
-                      <FormaLogo size="xs" />
+                      <FileWorksLogo size="xs" />
                       <button
                         type="button"
                         onClick={() => {
@@ -4223,7 +4223,7 @@ function FormaStudioWorkspace() {
                         {ALL_312_FILTER_PRESETS.length} Filter Presets
                       </div>
                       <h1 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-0.5 font-display truncate">
-                        All Forma Studio Tools
+                        All FileWorks Tools
                       </h1>
                     </div>
                   </div>
@@ -5310,7 +5310,7 @@ function FormaStudioWorkspace() {
                             {
                               label: 'SaaS Enterprise License',
                               invoiceNumber: 'INV-2026-0842',
-                              vendorName: 'Forma Studio Engineering LLC',
+                              vendorName: 'FileWorks Engineering LLC',
                               clientName: 'Acme Global Enterprises Inc.',
                               lineItemsText:
                                 'Enterprise PDF & Image Suite License | 1 | 1450.00\nCustom Pipeline Integration & Setup | 12 | 125.00\nPriority Engineering Support (Annual) | 1 | 600.00',
@@ -6634,7 +6634,7 @@ function FormaStudioWorkspace() {
       {/* Minimal Compact Desktop Footer (zero dead space on mobile/desktop) */}
       <footer className="hidden md:flex shrink-0 px-4 py-1.5 glass-panel border-t items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
         <div className="truncate">
-          Forma Studio — {TOTAL_TOOLS_COUNT} Tools ({PDF_TOOLS.length} PDF · {IMAGE_TOOLS.length} Image · {EXTRA_TOOLS.length} Calc) · 100% On-Device
+          FileWorks — {TOTAL_TOOLS_COUNT} Tools ({PDF_TOOLS.length} PDF · {IMAGE_TOOLS.length} Image · {EXTRA_TOOLS.length} Calc) · 100% On-Device
         </div>
         <div className="flex flex-wrap items-center justify-center gap-2.5 font-mono tabular-nums shrink-0">
           <button

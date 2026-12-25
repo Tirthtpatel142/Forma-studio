@@ -345,7 +345,7 @@ function getDefaultToolState(toolId: string): Record<string, any> {
       };
     case 'extra-39-binary-hex-octal':
       return {
-        input: 'Forma Studio 2026',
+        input: 'FileWorks 2026',
         mode: 'text-to-code' as ByteTranslateMode,
         format: 'binary' as ByteCodeFormat,
         delimiter: 'space' as ByteDelimiter,
@@ -354,7 +354,7 @@ function getDefaultToolState(toolId: string): Record<string, any> {
       };
     case 'extra-40-morse-code':
       return {
-        input: 'SOS FORMA STUDIO',
+        input: 'SOS FILEWORKS',
         mode: 'text-to-morse',
         wordSeparator: 'slash',
         wpm: 18,
@@ -373,7 +373,7 @@ function getDefaultToolState(toolId: string): Record<string, any> {
       };
     case 'extra-42-base64-url-html':
       return {
-        input: 'https://formastudio.app/search?q=PDF & Image <Studio>',
+        input: 'https://fileworks.app/search?q=PDF & Image <Studio>',
         format: 'base64' as EncoderFormatTab,
         mode: 'encode',
         urlSafeBase64: false,
@@ -381,7 +381,7 @@ function getDefaultToolState(toolId: string): Record<string, any> {
       };
     case 'extra-43-unicode-inspector':
       return {
-        input: 'Forma Studio — 169 Tools ✓',
+        input: 'FileWorks — 169 Tools ✓',
       };
     default:
       return {};
@@ -678,7 +678,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
   const handleExportSummaryTxt = (summaryText: string) => {
     if (isGuestMode && onRequireLogin && !onRequireLogin('export calculation reports')) return;
     const content = [
-      `Forma Studio — Calculator & Converter Studio Report`,
+      `FileWorks — Calculator & Converter Studio Report`,
       `Tool: #${String(activeTool.number).padStart(2, '0')} ${activeTool.name} (${activeTool.categoryName})`,
       `Generated At: ${new Date().toISOString()}`,
       `------------------------------------------------------------`,
@@ -5363,7 +5363,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
                   onChange={(e) => updateState({ input: e.target.value })}
                   placeholder={
                     mode === 'text-to-morse'
-                      ? 'Enter message (e.g. SOS FORMA STUDIO)...'
+                      ? 'Enter message (e.g. SOS FILEWORKS)...'
                       : 'Enter Morse dots & dashes (e.g. ... --- ...)...'
                   }
                   className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-3 text-xs font-mono"

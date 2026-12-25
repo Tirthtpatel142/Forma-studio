@@ -414,18 +414,18 @@ test('browserCapabilities formats completion notifications and gracefully handle
     fileName: 'merged_contract.pdf',
     enabledByUser: true,
   });
-  assert.equal(pdfMsg.title, 'Forma Studio — Ready: Your processed PDF is ready to download.');
+  assert.equal(pdfMsg.title, 'FileWorks — Ready: Your processed PDF is ready to download.');
   assert.ok(pdfMsg.body.includes('Merge PDF'));
   assert.ok(pdfMsg.body.includes('merged_contract.pdf'));
 
   const imgMsg = formatCompletionNotificationMessage({
     studio: 'IMAGE',
     toolName: 'QR Code & Barcode Studio',
-    fileName: 'forma_qr.png',
+    fileName: 'fileworks_qr.png',
     isMultiFile: true,
     enabledByUser: true,
   });
-  assert.equal(imgMsg.title, 'Forma Studio — Ready: Your processed image is ready to download.');
+  assert.equal(imgMsg.title, 'FileWorks — Ready: Your processed image is ready to download.');
   assert.ok(imgMsg.body.includes('Batch job complete'));
 
   const pipeMsg = formatCompletionNotificationMessage({
@@ -434,7 +434,7 @@ test('browserCapabilities formats completion notifications and gracefully handle
     fileName: 'final.pdf',
     enabledByUser: true,
   });
-  assert.equal(pipeMsg.title, 'Forma Studio — Ready: Your processed pipeline output is ready to download.');
+  assert.equal(pipeMsg.title, 'FileWorks — Ready: Your processed pipeline output is ready to download.');
 
   // In Node environment without window.Notification, permission state is 'unsupported'
   assert.equal(getNotificationPermissionState(), 'unsupported');

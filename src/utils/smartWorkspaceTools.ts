@@ -420,7 +420,7 @@ export function applyOutputFilenameRule(
     s
       .replace(/[^a-zA-Z0-9._-]+/g, '_')
       .replace(/_+/g, '_')
-      .replace(/^_|_$/g, '') || 'forma';
+      .replace(/^_|_$/g, '') || 'fileworks';
 
   const now = new Date();
   const dateStr = now.toISOString().slice(0, 10);
@@ -441,7 +441,7 @@ export function applyOutputFilenameRule(
 }
 
 export interface WorkspaceRecipeSnapshot {
-  schema: 'forma-studio-recipe-v1';
+  schema: 'fileworks-recipe-v1' | 'forma-studio-recipe-v1';
   exportedAt: string;
   pinnedToolIds: string[];
   customNamedToolPresets: Record<string, SavedNamedToolPreset[]>;
@@ -451,7 +451,7 @@ export interface WorkspaceRecipeSnapshot {
 
 export function buildWorkspaceRecipeJson(payload: Omit<WorkspaceRecipeSnapshot, 'schema' | 'exportedAt'>): string {
   const doc: WorkspaceRecipeSnapshot = {
-    schema: 'forma-studio-recipe-v1',
+    schema: 'fileworks-recipe-v1',
     exportedAt: new Date().toISOString(),
     ...payload,
   };
@@ -460,11 +460,11 @@ export function buildWorkspaceRecipeJson(payload: Omit<WorkspaceRecipeSnapshot, 
 
 export function parseWorkspaceRecipeJson(rawText: string): WorkspaceRecipeSnapshot {
   const parsed = JSON.parse(rawText);
-  if (!parsed || parsed.schema !== 'forma-studio-recipe-v1') {
-    throw new Error('Invalid recipe file. Expected a Forma Studio Workspace Recipe (.forma-recipe.json).');
+  if (!parsed || (parsed.schema !== 'fileworks-recipe-v1' && parsed.schema !== 'forma-studio-recipe-v1')) {
+    throw new Error('Invalid recipe file. Expected a FileWorks Workspace Recipe (.fileworks-recipe.json).');
   }
   return {
-    schema: 'forma-studio-recipe-v1',
+    schema: 'fileworks-recipe-v1',
     exportedAt: String(parsed.exportedAt || new Date().toISOString()),
     pinnedToolIds: Array.isArray(parsed.pinnedToolIds) ? parsed.pinnedToolIds : [],
     customNamedToolPresets:

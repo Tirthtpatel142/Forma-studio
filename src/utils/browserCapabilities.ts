@@ -1,4 +1,4 @@
-// Polite Browser Capabilities Helper for Forma Studio
+// Polite Browser Capabilities Helper for FileWorks
 // Strictly avoids camera, microphone, or geolocation permissions.
 // Provides:
 // 1. User-gesture-initiated Web Notification API completion alerts (never prompts on page load)
@@ -57,7 +57,7 @@ export function formatCompletionNotificationMessage(payload: CompletionNotificat
       : 'pipeline output';
   const batchPrefix = payload.isMultiFile ? 'Batch job complete — ' : '';
   return {
-    title: `Forma Studio — Ready: Your processed ${studioNoun} is ready to download.`,
+    title: `FileWorks — Ready: Your processed ${studioNoun} is ready to download.`,
     body: `${batchPrefix}${payload.toolName} finished producing "${payload.fileName}".`,
   };
 }
@@ -83,7 +83,7 @@ export function sendCompletionNotification(payload: CompletionNotificationPayloa
   try {
     const notif = new window.Notification(title, {
       body,
-      tag: `forma-complete-${Date.now()}`,
+      tag: `fileworks-complete-${Date.now()}`,
       silent: false,
     });
     notif.onclick = () => {
