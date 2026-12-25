@@ -123,6 +123,229 @@ const FlowingLiquidWavesSvg: React.FC<{ subtle?: boolean }> = ({ subtle = false 
   </div>
 );
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Task 3: Playful "Runaway Button" recessed pill track + elastic SVG tether + progressive slowing.
+ * Dodges pointer approach (Desktop) & incomplete taps (Mobile) until all required fields validate cleanly,
+ * then snaps back to center, locks into accent color, and morphs through spinner -> check on submit.
+ */
+const RunawaySubmitTrack: React.FC<{
+  label: string;
+  submittingLabel: string;
+  isReady: boolean;
+  filledCount: number;
+  totalRequired: number;
+  submitting: boolean;
+  authStage: 'idle' | 'waiting' | 'entered';
+  accent: 'blue' | 'indigo';
+  testId?: string;
+  onIncompleteAttempt?: () => void;
+}> = ({
+  label,
+  submittingLabel,
+  isReady,
+  filledCount,
+  totalRequired,
+  submitting,
+  authStage,
+  accent,
+  testId,
+  onIncompleteAttempt,
+}) => {
+  const trackRef = React.useRef<HTMLDivElement>(null);
+  const lastDodgeTsRef = React.useRef<number>(0);
+  const dodgeDirRef = React.useRef<1 | -1>(1);
+  const [offsetPx, setOffsetPx] = useState<number>(0);
+  const [trackWidth, setTrackWidth] = useState<number>(320);
+
+  useEffect(() => {
+    const el = trackRef.current;
+    if (!el) return;
+    const updateWidth = () => {
+      if (el.clientWidth) setTrackWidth(el.clientWidth);
+    };
+    updateWidth();
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(updateWidth);
+      ro.observe(el);
+    }
+    window.addEventListener('resize', updateWidth);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', updateWidth);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isReady || submitting) {
+      setOffsetPx(0);
+    }
+  }, [isReady, submitting]);
+
+  const computeDodgeDistance = () => {
+    const w = trackRef.current?.clientWidth || trackWidth || 320;
+    const btnApproxWidth = 158;
+    const maxTravel = Math.max(46, Math.floor((w - btnApproxWidth) / 2) - 6);
+    const progressRatio = totalRequired > 0 ? Math.min(1, filledCount / totalRequired) : 0;
+    // As more required fields get filled, dodge amplitude slows cleanly
+    return Math.round(maxTravel * (1 - progressRatio * 0.44));
+  };
+
+  const triggerDodge = (preferredDir?: 1 | -1) => {
+    if (isReady || submitting) return;
+    const now = Date.now();
+    if (now - lastDodgeTsRef.current < 105) return;
+    lastDodgeTsRef.current = now;
+
+    const dir: 1 | -1 = preferredDir ?? (offsetPx >= 0 ? -1 : 1);
+    dodgeDirRef.current = dir;
+    setOffsetPx(dir * computeDodgeDistance());
+  };
+
+  const handlePointerDodge = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (isReady || submitting) return;
+    if (e.pointerType === 'touch') return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const relX = e.clientX - (rect.left + rect.width / 2);
+    const awayDir: 1 | -1 = relX >= 0 ? -1 : 1;
+    triggerDodge(awayDir);
+  };
+
+  const hintText =
+    authStage === 'entered'
+      ? 'Signed in'
+      : submitting
+      ? submittingLabel
+      : isReady
+      ? 'Ready. Go ahead.'
+      : filledCount === 0
+      ? 'Fill all required fields to catch it'
+      : filledCount >= totalRequired - 1
+      ? "One more. It's slowing down."
+      : 'Getting closer — keep filling fields';
+
+  const centerX = trackWidth / 2;
+  const targetX = centerX + offsetPx;
+  const strokeColor = accent === 'indigo' ? 'rgba(99, 102, 241, 0.72)' : 'rgba(59, 130, 246, 0.72)';
+
+  return (
+    <div className="space-y-1.5 pt-0.5">
+      <div
+        ref={trackRef}
+        data-testid={testId ? `${testId}-track` : undefined}
+        className="relative w-full h-11 rounded-full glass-well border border-slate-200/85 dark:border-slate-700/75 px-1.5 flex items-center justify-center overflow-hidden select-none"
+      >
+        {/* Subtle Dashed Ghost Center Outline */}
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[154px] sm:w-[168px] h-8 rounded-full border border-dashed transition-opacity duration-200 ${
+            isReady
+              ? 'border-blue-400/50 dark:border-blue-400/35 opacity-30'
+              : 'border-slate-300 dark:border-slate-600/90 opacity-90'
+          }`}
+        />
+
+        {/* Elastic Theme-Colored SVG Tether Connecting Center Ghost to Button */}
+        <svg
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 w-full h-full overflow-visible"
+        >
+          <motion.line
+            x1={centerX}
+            y1={22}
+            x2={targetX}
+            y2={22}
+            animate={{
+              x2: targetX,
+              opacity: !isReady && offsetPx !== 0 ? 0.9 : 0,
+            }}
+            transition={{ type: 'spring', stiffness: 460, damping: 26 }}
+            stroke={strokeColor}
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeDasharray="4 3"
+          />
+          {!isReady && offsetPx !== 0 && (
+            <circle cx={centerX} cy={22} r="3" fill={strokeColor} />
+          )}
+        </svg>
+
+        {/* Dodging / Centered Submit Pill Button — isolate Framer x motion from button CSS transform transitions */}
+        <motion.div
+          animate={{ x: isReady ? 0 : offsetPx }}
+          transition={{ type: 'spring', stiffness: 540, damping: 26, mass: 0.7 }}
+          className="relative z-10"
+        >
+          <button
+            type="submit"
+            data-testid={testId}
+            disabled={submitting}
+            onPointerEnter={handlePointerDodge}
+            onPointerMove={handlePointerDodge}
+            onClick={(e) => {
+              if (!isReady && !submitting) {
+                e.preventDefault();
+                triggerDodge(offsetPx >= 0 ? -1 : 1);
+                onIncompleteAttempt?.();
+              }
+            }}
+            className={`min-w-[154px] sm:min-w-[168px] px-4 h-8.5 rounded-full text-xs font-semibold flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-colors duration-200 ${
+              authStage === 'entered'
+                ? 'liquid-glass-pill-emerald font-bold shadow-md'
+                : isReady
+                ? `${accent === 'indigo' ? 'btn-accent-indigo' : 'btn-accent-blue'} text-white shadow-md`
+                : 'glass-card text-slate-700 dark:text-slate-200 border border-slate-300/90 dark:border-slate-600 shadow-sm hover:border-blue-400/60'
+            }`}
+          >
+            {authStage === 'entered' ? (
+              <>
+                <AnimatedSelfDrawCheckmark size={16} />
+                <span>Signed in</span>
+              </>
+            ) : submitting ? (
+              <>
+                <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
+                <span>{submittingLabel}</span>
+              </>
+            ) : (
+              <>
+                <span>{label}</span>
+                <ArrowRight className="w-3.5 h-3.5 icon-slide-x shrink-0" />
+              </>
+            )}
+          </button>
+        </motion.div>
+      </div>
+
+      {/* Live Concise Helper Status Hint */}
+      <div className="flex items-center justify-center gap-1.5 text-[10px] font-mono min-h-[15px]">
+        <span
+          className={`w-1.5 h-1.5 rounded-full shrink-0 transition-colors ${
+            authStage === 'entered' || isReady
+              ? 'bg-emerald-500'
+              : filledCount > 0
+              ? 'bg-blue-500 animate-pulse'
+              : 'bg-slate-400'
+          }`}
+        />
+        <span
+          className={
+            authStage === 'entered' || isReady
+              ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
+              : filledCount > 0
+              ? 'text-blue-600 dark:text-blue-400'
+              : 'text-slate-500 dark:text-slate-400'
+          }
+        >
+          {hintText}
+        </span>
+      </div>
+    </div>
+  );
+};
+
 export const AuthModal: React.FC<AuthGateOrModalProps> = ({
   mode = 'fullscreen-gate',
   isDark,
@@ -186,8 +409,18 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
   }, [mode, onClose]);
 
   const pwStrength = computePasswordStrength(password);
+  const nameValid = displayName.trim().length >= 2;
+  const emailValid = EMAIL_RE.test(email.trim());
+  const passwordValid = password.length >= 6;
   const hasConfirmInput = confirmPassword.length > 0;
   const passwordsMatch = password === confirmPassword;
+  const confirmValid = passwordValid && hasConfirmInput && passwordsMatch;
+
+  const signInFilledCount = Number(emailValid) + Number(passwordValid);
+  const signInReady = activeTab === 'forgot' ? emailValid : emailValid && passwordValid;
+  const signUpFilledCount =
+    Number(nameValid) + Number(emailValid) + Number(passwordValid) + Number(confirmValid);
+  const signUpReady = nameValid && emailValid && passwordValid && confirmValid;
 
   const persistRememberEmail = (cleanEmail: string) => {
     try {
@@ -232,9 +465,23 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
     setErrorMsg(null);
     setInfoMsg(null);
 
-    if (activeTab === 'signup' && password !== confirmPassword) {
-      setErrorMsg('Passwords do not match. Please verify Confirm Password.');
+    if (!emailValid) {
+      setErrorMsg('Please enter a valid email address.');
       return;
+    }
+    if (activeTab !== 'forgot' && !passwordValid) {
+      setErrorMsg('Password must be at least 6 characters.');
+      return;
+    }
+    if (activeTab === 'signup') {
+      if (!nameValid) {
+        setErrorMsg('Please enter your full name (at least 2 characters).');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setErrorMsg('Passwords do not match. Please verify Confirm Password.');
+        return;
+      }
     }
 
     setSubmitting(true);
@@ -245,14 +492,14 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
         persistRememberEmail(email);
         const signedInUser = await signInWithEmail(email, password);
         setAuthStage('entered');
-        await new Promise((r) => setTimeout(r, 360));
+        await new Promise((r) => setTimeout(r, 380));
         onSuccessToast?.(`Welcome back, ${signedInUser.displayName || signedInUser.email}!`);
         onClose?.();
       } else if (activeTab === 'signup') {
         persistRememberEmail(email);
         const createdUser = await signUpWithEmail(email, password, displayName);
         setAuthStage('entered');
-        await new Promise((r) => setTimeout(r, 360));
+        await new Promise((r) => setTimeout(r, 380));
         onSuccessToast?.(`Account created for ${createdUser.displayName || createdUser.email}!`);
         onClose?.();
       } else {
@@ -347,7 +594,7 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
                 target="_blank"
                 rel="noopener noreferrer"
                 data-testid="twa-browser-login-button"
-                className="w-full py-2 px-4 text-xs font-semibold text-white btn-accent-blue rounded-xl flex items-center justify-center gap-2 group"
+                className="w-full py-2.5 px-4 text-xs font-semibold text-white btn-accent-blue rounded-2xl flex items-center justify-center gap-2 group"
               >
                 <ExternalLink className="w-3.5 h-3.5 icon-spring" />
                 <span>Login via Website Browser</span>
@@ -357,7 +604,7 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
                 onClick={handleTwaSyncCheck}
                 disabled={syncingTwaSession}
                 data-testid="twa-sync-session-button"
-                className="w-full py-2 px-4 glass-well hover:bg-white dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all disabled:opacity-50"
+                className="w-full py-2.5 px-4 glass-well hover:bg-white dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-2xl text-xs font-semibold flex items-center justify-center gap-2 transition-all disabled:opacity-50"
               >
                 <RefreshCw
                   className={`w-3.5 h-3.5 text-emerald-500 ${syncingTwaSession ? 'animate-spin' : ''}`}
@@ -375,7 +622,7 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
                 onSuccessToast?.('Entered Guest Mode (Preview Only)');
               }}
               data-testid="guest-mode-button"
-              className="w-full py-2 px-4 glass-well hover:bg-white dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all"
+              className="w-full py-2.5 px-4 glass-well hover:border-blue-500/50 text-slate-700 dark:text-slate-200 rounded-2xl text-xs font-semibold flex items-center justify-center gap-2 transition-all"
             >
               <Eye className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
               <span>Continue in Guest Mode (Preview Only)</span>
@@ -396,16 +643,24 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
         <>
           {activeTab !== 'forgot' && (
             <>
-              {/* Google Sign-In + Directly Below: Guest Mode (Preview Only) */}
-              <div className="space-y-1.5">
+              {/* Flagship Tactile Google Sign-In + Directly Below: Guest Mode (Preview Only) */}
+              <div className="space-y-2">
                 <button
                   type="button"
                   onClick={handleGoogleSignIn}
                   disabled={submitting}
-                  className="w-full py-2 px-3.5 glass-well hover:bg-white dark:hover:bg-slate-800 hover:-translate-y-0.5 text-slate-800 dark:text-slate-100 rounded-xl text-xs font-semibold flex items-center justify-center gap-2.5 transition-all disabled:opacity-50 group tactile-press shadow-2xs"
+                  data-testid="google-signin-button"
+                  className="w-full min-h-[42px] px-3.5 py-2 rounded-2xl glass-card glass-card-hover border border-slate-200/95 dark:border-slate-700/80 hover:border-blue-400/60 dark:hover:border-blue-400/50 text-slate-800 dark:text-slate-100 text-xs font-bold flex items-center justify-between gap-2.5 transition-all disabled:opacity-50 group tactile-press"
                 >
-                  <GoogleMark />
-                  <span>Continue with Google</span>
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-6.5 h-6.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 flex items-center justify-center shrink-0 shadow-2xs">
+                      <GoogleMark className="w-3.5 h-3.5" />
+                    </span>
+                    <span className="truncate">Continue with Google</span>
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800/90 text-[10px] font-mono text-slate-500 dark:text-slate-300 shrink-0 group-hover:text-blue-600 dark:group-hover:text-blue-300 transition-colors">
+                    Instant
+                  </span>
                 </button>
 
                 {mode === 'fullscreen-gate' && (
@@ -417,10 +672,17 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
                     }}
                     disabled={submitting}
                     data-testid="guest-mode-button"
-                    className="w-full py-2 px-3.5 glass-well hover:bg-white dark:hover:bg-slate-800 hover:-translate-y-0.5 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all disabled:opacity-50 group tactile-press"
+                    className="w-full min-h-[40px] px-3.5 py-2 rounded-2xl glass-well hover:bg-white dark:hover:bg-slate-800/90 border border-blue-500/25 dark:border-blue-400/25 hover:border-blue-500/60 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center justify-between gap-2.5 transition-all disabled:opacity-50 group tactile-press"
                   >
-                    <Eye className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0 icon-spring" />
-                    <span>Continue in Guest Mode (Preview Only)</span>
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-6.5 h-6.5 rounded-full bg-blue-500/12 border border-blue-500/25 flex items-center justify-center shrink-0">
+                        <Eye className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 icon-spring" />
+                      </span>
+                      <span className="truncate">Continue in Guest Mode</span>
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full liquid-glass-pill-blue text-[10px] font-mono font-bold shrink-0">
+                      Preview
+                    </span>
                   </button>
                 )}
               </div>
@@ -435,7 +697,7 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
             </>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-2.5">
+          <form noValidate onSubmit={handleSubmit} className="space-y-2.5">
             <div>
               <label
                 htmlFor="auth-email"
@@ -443,7 +705,11 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
               >
                 Email Address
               </label>
-              <div className="relative liquid-input-shell glass-well rounded-xl flex items-center group">
+              <div
+                className={`relative liquid-input-shell glass-well rounded-xl flex items-center group ${
+                  emailValid ? 'border-emerald-500/45 dark:border-emerald-500/40' : ''
+                }`}
+              >
                 <Mail className="w-3.5 h-3.5 text-slate-400 group-focus-within:text-blue-500 transition-colors ml-3 shrink-0" />
                 <input
                   id="auth-email"
@@ -451,10 +717,12 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="Enter email..."
-                  required
                   autoComplete="email"
                   className="w-full bg-transparent px-2.5 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none"
                 />
+                {emailValid && (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 mr-2.5 shrink-0" />
+                )}
               </div>
             </div>
 
@@ -475,7 +743,11 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
                     Forgot password?
                   </button>
                 </div>
-                <div className="relative liquid-input-shell glass-well rounded-xl flex items-center group">
+                <div
+                  className={`relative liquid-input-shell glass-well rounded-xl flex items-center group ${
+                    passwordValid ? 'border-emerald-500/45 dark:border-emerald-500/40' : ''
+                  }`}
+                >
                   <Lock className="w-3.5 h-3.5 text-slate-400 group-focus-within:text-blue-500 transition-colors ml-3 shrink-0" />
                   <input
                     id="auth-password"
@@ -483,11 +755,12 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
-                    required
-                    minLength={6}
                     autoComplete="current-password"
                     className="w-full bg-transparent px-2.5 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none"
                   />
+                  {passwordValid && (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                  )}
                   <button
                     type="button"
                     onClick={() => setShowPassword((s) => !s)}
@@ -543,20 +816,17 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
               </div>
             )}
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full py-2.5 px-4 btn-accent-blue disabled:opacity-50 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-2 group tactile-press"
-            >
-              <span>
-                {submitting
-                  ? 'Please wait...'
-                  : activeTab === 'forgot'
-                  ? 'Send Reset Link'
-                  : 'Sign In to Studio'}
-              </span>
-              <ArrowRight className="w-3.5 h-3.5 icon-slide-x" />
-            </button>
+            <RunawaySubmitTrack
+              label={activeTab === 'forgot' ? 'Send Reset Link' : 'Sign In'}
+              submittingLabel={activeTab === 'forgot' ? 'Sending reset link...' : 'Signing you in...'}
+              isReady={signInReady}
+              filledCount={activeTab === 'forgot' ? Number(emailValid) : signInFilledCount}
+              totalRequired={activeTab === 'forgot' ? 1 : 2}
+              submitting={submitting}
+              authStage={authStage}
+              accent="blue"
+              testId={activeTab === 'forgot' ? 'forgot-submit-button' : 'signin-submit-button'}
+            />
 
             {activeTab === 'forgot' && (
               <button
@@ -575,7 +845,7 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
 
   const renderSignUpForm = () => (
     <div className="space-y-2.5">
-      <form onSubmit={handleSubmit} className="space-y-2">
+      <form noValidate onSubmit={handleSubmit} className="space-y-2">
         <div>
           <label
             htmlFor="auth-signup-name"
@@ -583,7 +853,11 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
           >
             Full Name
           </label>
-          <div className="relative liquid-input-shell glass-well rounded-xl flex items-center group">
+          <div
+            className={`relative liquid-input-shell glass-well rounded-xl flex items-center group ${
+              nameValid ? 'border-emerald-500/45 dark:border-emerald-500/40' : ''
+            }`}
+          >
             <UserIcon className="w-3.5 h-3.5 text-slate-400 group-focus-within:text-blue-500 transition-colors ml-3 shrink-0" />
             <input
               id="auth-signup-name"
@@ -591,9 +865,11 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               placeholder="Enter your name..."
-              required
               className="w-full bg-transparent px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none"
             />
+            {nameValid && (
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 mr-2.5 shrink-0" />
+            )}
           </div>
         </div>
 
@@ -604,7 +880,11 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
           >
             Email Address
           </label>
-          <div className="relative liquid-input-shell glass-well rounded-xl flex items-center group">
+          <div
+            className={`relative liquid-input-shell glass-well rounded-xl flex items-center group ${
+              emailValid ? 'border-emerald-500/45 dark:border-emerald-500/40' : ''
+            }`}
+          >
             <Mail className="w-3.5 h-3.5 text-slate-400 group-focus-within:text-blue-500 transition-colors ml-3 shrink-0" />
             <input
               id="auth-signup-email"
@@ -612,10 +892,12 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="Enter email..."
-              required
               autoComplete="email"
               className="w-full bg-transparent px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none"
             />
+            {emailValid && (
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 mr-2.5 shrink-0" />
+            )}
           </div>
         </div>
 
@@ -626,7 +908,11 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
           >
             Password
           </label>
-          <div className="relative liquid-input-shell glass-well rounded-xl flex items-center group">
+          <div
+            className={`relative liquid-input-shell glass-well rounded-xl flex items-center group ${
+              passwordValid ? 'border-emerald-500/45 dark:border-emerald-500/40' : ''
+            }`}
+          >
             <Lock className="w-3.5 h-3.5 text-slate-400 group-focus-within:text-blue-500 transition-colors ml-3 shrink-0" />
             <input
               id="auth-signup-password"
@@ -634,11 +920,12 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="At least 6 characters"
-              required
-              minLength={6}
               autoComplete="new-password"
               className="w-full bg-transparent px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none"
             />
+            {passwordValid && (
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            )}
             <button
               type="button"
               onClick={() => setShowPassword((s) => !s)}
@@ -695,7 +982,11 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
               </span>
             )}
           </div>
-          <div className="relative liquid-input-shell glass-well rounded-xl flex items-center group">
+          <div
+            className={`relative liquid-input-shell glass-well rounded-xl flex items-center group ${
+              confirmValid ? 'border-emerald-500/45 dark:border-emerald-500/40' : ''
+            }`}
+          >
             <Lock className="w-3.5 h-3.5 text-slate-400 group-focus-within:text-blue-500 transition-colors ml-3 shrink-0" />
             <input
               id="auth-signup-confirm"
@@ -703,11 +994,12 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="Re-enter password..."
-              required
-              minLength={6}
               autoComplete="new-password"
               className="w-full bg-transparent px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none"
             />
+            {confirmValid && (
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            )}
             <button
               type="button"
               onClick={() => setShowConfirmPassword((s) => !s)}
@@ -723,25 +1015,28 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
           </div>
         </div>
 
-        <button
-          type="submit"
-          disabled={submitting || (hasConfirmInput && !passwordsMatch)}
-          className="w-full py-2.5 px-4 btn-accent-indigo disabled:opacity-50 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-2 group tactile-press mt-1"
-        >
-          <span>{submitting ? 'Please wait...' : 'Create Free Account'}</span>
-          <ArrowRight className="w-3.5 h-3.5 icon-slide-x" />
-        </button>
+        <RunawaySubmitTrack
+          label="Create Account"
+          submittingLabel="Creating account..."
+          isReady={signUpReady}
+          filledCount={signUpFilledCount}
+          totalRequired={4}
+          submitting={submitting}
+          authStage={authStage}
+          accent="indigo"
+          testId="signup-submit-button"
+        />
       </form>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-0.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
         <button
           type="button"
           onClick={handleGoogleSignIn}
           disabled={submitting}
-          className="py-1.5 px-2.5 glass-well hover:bg-white dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-xl text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-all disabled:opacity-50"
+          className="py-2 px-3 glass-card glass-card-hover border border-slate-200/90 dark:border-slate-700/80 text-slate-800 dark:text-slate-100 rounded-xl text-[11px] font-bold flex items-center justify-center gap-2 transition-all disabled:opacity-50 tactile-press"
         >
           <GoogleMark className="w-3.5 h-3.5" />
-          <span>Google</span>
+          <span>Continue with Google</span>
         </button>
         {mode === 'fullscreen-gate' && (
           <button
@@ -751,7 +1046,7 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
               onSuccessToast?.('Entered Guest Mode (Preview Only)');
             }}
             disabled={submitting}
-            className="py-1.5 px-2.5 glass-well hover:bg-white dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-xl text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-all disabled:opacity-50"
+            className="py-2 px-3 glass-well border border-blue-500/25 dark:border-blue-400/25 hover:border-blue-500/60 text-slate-700 dark:text-slate-200 rounded-xl text-[11px] font-semibold flex items-center justify-center gap-2 transition-all disabled:opacity-50 tactile-press"
           >
             <Eye className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
             <span>Guest Preview</span>
@@ -929,7 +1224,7 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
           Sliding Theme-Tinted Liquid Glass Overlay Panel (Right <-> Left)
          ================================================================= */}
       {mode === 'fullscreen-gate' && (
-        <div className="hidden md:grid md:grid-cols-2 relative min-h-[504px]">
+        <div className="hidden md:grid md:grid-cols-2 relative min-h-[536px]">
           {/* Left Form Slot: Sign In / Forgot Password */}
           <div
             aria-hidden={activeTab === 'signup'}
@@ -1067,7 +1362,9 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
   if (mode === 'modal') {
     return (
       <div
-        className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md"
+        onWheel={(e) => e.stopPropagation()}
+        onTouchMove={(e) => e.preventDefault()}
+        className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md scroll-lock-backdrop"
         role="dialog"
         aria-modal="true"
         aria-label="Forma Studio Authentication"
@@ -1075,14 +1372,19 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
           if (e.target === e.currentTarget) onClose?.();
         }}
       >
-        {authCardBody}
+        <div
+          onWheel={(e) => e.stopPropagation()}
+          className="w-full max-w-md max-h-[92dvh] independent-scroll rounded-3xl shadow-2xl"
+        >
+          {authCardBody}
+        </div>
       </div>
     );
   }
 
   return (
     <div className={isDark ? 'dark' : ''}>
-      <div className="min-h-[100dvh] relative text-slate-900 dark:text-slate-100 flex flex-col items-center justify-center px-3 py-14 sm:px-6 overflow-x-hidden">
+      <div className="h-[100dvh] max-h-[100dvh] independent-scroll relative text-slate-900 dark:text-slate-100 flex flex-col items-center">
         {/* Theme-Matched Diffused Ambient Orbs & Silky Flowing Waves Backdrop */}
         <div className="studio-backdrop">
           <div className="studio-orb w-[30rem] h-[30rem] bg-blue-400/18 dark:bg-blue-600/20 -top-24 -left-24" />
@@ -1108,45 +1410,47 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
           testIdPrefix="login-theme-bubble"
         />
 
-        {/* Phase 1 Brand Reveal Strip */}
-        <motion.div
-          initial={{ opacity: 0, y: -8, scale: 0.94 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-          className="relative z-10 flex items-center gap-2.5 mb-3.5"
-        >
-          <FormaLogo size="md" animateEntrance />
-          <div>
-            <div className="text-base sm:text-lg font-extrabold tracking-tight font-display text-slate-900 dark:text-white leading-none">
-              Forma Studio
+        <div className="relative z-10 w-full flex flex-col items-center my-auto px-3 py-12 sm:px-6">
+          {/* Phase 1 Brand Reveal Strip */}
+          <motion.div
+            initial={{ opacity: 0, y: -8, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+            className="flex items-center gap-2.5 mb-3.5"
+          >
+            <FormaLogo size="md" animateEntrance />
+            <div>
+              <div className="text-base sm:text-lg font-extrabold tracking-tight font-display text-slate-900 dark:text-white leading-none">
+                Forma Studio
+              </div>
+              <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1">
+                <ShieldCheck className="w-3 h-3 text-emerald-500 shrink-0" />
+                <span>On-Device PDF, Image &amp; Calc Studio</span>
+              </div>
             </div>
-            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1">
-              <ShieldCheck className="w-3 h-3 text-emerald-500 shrink-0" />
-              <span>On-Device PDF, Image &amp; Calc Studio</span>
-            </div>
+          </motion.div>
+
+          {/* Centered Compact Split-Card Auth Interface */}
+          <div className="w-full flex justify-center">{authCardBody}</div>
+
+          {/* Minimal Single-Line Footer (Zero Extra Bloat Below) */}
+          <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2.5 text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+            <span>100% Local Processing</span>
+            <span aria-hidden="true">·</span>
+            <a
+              href="./privacy.html"
+              className="hover:text-blue-600 dark:hover:text-blue-400 hover:underline transition-colors"
+            >
+              Privacy Policy
+            </a>
+            <span aria-hidden="true">·</span>
+            <a
+              href="./terms.html"
+              className="hover:text-blue-600 dark:hover:text-blue-400 hover:underline transition-colors"
+            >
+              Terms of Service
+            </a>
           </div>
-        </motion.div>
-
-        {/* Centered Compact Split-Card Auth Interface */}
-        <div className="relative z-10 w-full flex justify-center">{authCardBody}</div>
-
-        {/* Minimal Single-Line Footer (Zero Extra Bloat Below) */}
-        <div className="relative z-10 mt-3.5 flex flex-wrap items-center justify-center gap-2.5 text-[11px] text-slate-500 dark:text-slate-400 font-mono">
-          <span>100% Local Processing</span>
-          <span aria-hidden="true">·</span>
-          <a
-            href="./privacy.html"
-            className="hover:text-blue-600 dark:hover:text-blue-400 hover:underline transition-colors"
-          >
-            Privacy Policy
-          </a>
-          <span aria-hidden="true">·</span>
-          <a
-            href="./terms.html"
-            className="hover:text-blue-600 dark:hover:text-blue-400 hover:underline transition-colors"
-          >
-            Terms of Service
-          </a>
         </div>
       </div>
     </div>

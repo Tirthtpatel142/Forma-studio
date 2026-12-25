@@ -1104,7 +1104,9 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="fixed inset-0 bg-slate-950/65 backdrop-blur-md"
+            onWheel={(e) => e.stopPropagation()}
+            onTouchMove={(e) => e.preventDefault()}
+            className="fixed inset-0 bg-slate-950/65 backdrop-blur-md scroll-lock-backdrop"
             onClick={onClose}
           />
           <motion.aside
@@ -1112,10 +1114,11 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             animate={isMobileViewport ? { y: 0 } : { x: 0 }}
             exit={isMobileViewport ? { y: '100%' } : { x: '100%' }}
             transition={{ type: 'spring', stiffness: 400, damping: 36 }}
+            onWheel={(e) => e.stopPropagation()}
             className={
               isMobileViewport
-                ? 'relative z-10 w-full max-w-lg max-h-[84dvh] rounded-t-2xl glass-panel glass-specular border-t flex flex-col shadow-2xl overflow-hidden'
-                : 'relative z-10 w-full max-w-[360px] h-full glass-panel glass-specular border-l flex flex-col shadow-2xl overflow-hidden'
+                ? 'relative z-10 w-full max-w-lg max-h-[86dvh] rounded-t-2xl glass-panel glass-specular border-t flex flex-col shadow-2xl overflow-hidden overscroll-contain'
+                : 'relative z-10 w-full max-w-[360px] h-full max-h-[100dvh] glass-panel glass-specular border-l flex flex-col shadow-2xl overflow-hidden overscroll-contain'
             }
           >
             {isMobileViewport && (
@@ -1124,7 +1127,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               </div>
             )}
             {/* Header */}
-            <div className="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
+            <div className="px-4 py-2.5 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-2.5">
                 <AnimatedCircularIcon icon={Sliders} tone="blue" size="sm" />
                 <div>
@@ -1147,7 +1150,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             </div>
 
             {/* Body */}
-            <div className="flex-1 overflow-y-auto p-4 pb-6 space-y-4">
+            <div
+              onWheel={(e) => e.stopPropagation()}
+              className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 space-y-3"
+            >
               {/* Identity Profile Hero Card */}
               <div className="p-3.5 glass-card glass-specular rounded-2xl space-y-3" data-testid="profile-hero-card">
                 <div className="flex items-center gap-3">
@@ -1480,36 +1486,134 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             </div>
 
             {/* Footer Actions */}
-            {!isGuest && (
-              <div className="px-4 py-3 border-t border-slate-200/80 dark:border-slate-800 space-y-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClearWorkspace();
-                    onClose();
-                  }}
-                  className="w-full py-2 px-3 glass-well hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium rounded-xl text-xs flex items-center justify-center gap-1.5 transition-colors group"
-                >
-                  <Trash2 className="w-3.5 h-3.5 text-slate-400 icon-spring" />
-                  <span>Clear Workspace History</span>
-                </button>
+            <div className="px-3.5 py-2.5 border-t border-slate-200/80 dark:border-slate-800 space-y-1.5 shrink-0 bg-slate-50/60 dark:bg-slate-950/45">
+              {isGuest ? (
                 <button
                   type="button"
                   onClick={() => {
                     onClose();
-                    onSignOut();
+                    onOpenSignIn();
                   }}
-                  data-testid="header-sign-out-button"
-                  className="w-full py-2 px-3 bg-rose-600 hover:bg-rose-500 text-white font-semibold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-colors shadow-sm group"
+                  className="w-full py-2 px-3 btn-accent-blue text-white font-semibold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-colors shadow-sm group"
                 >
-                  <LogOut className="w-3.5 h-3.5 icon-spring" />
-                  <span>Sign Out &amp; Lock Workspace</span>
+                  <LogIn className="w-3.5 h-3.5 icon-spring" />
+                  <span>Sign In to Unlock Full Features</span>
                 </button>
-              </div>
-            )}
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClearWorkspace();
+                      onClose();
+                    }}
+                    className="w-full py-2 px-3 glass-well hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium rounded-xl text-xs flex items-center justify-center gap-1.5 transition-colors group"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 text-slate-400 icon-spring" />
+                    <span>Clear Workspace History</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onSignOut();
+                    }}
+                    data-testid="header-sign-out-button"
+                    className="w-full py-2 px-3 bg-rose-600 hover:bg-rose-500 text-white font-semibold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-colors shadow-sm group"
+                  >
+                    <LogOut className="w-3.5 h-3.5 icon-spring" />
+                    <span>Sign Out &amp; Lock Workspace</span>
+                  </button>
+                </>
+              )}
+            </div>
           </motion.aside>
         </div>
       )}
     </AnimatePresence>
+  );
+};
+
+/**
+ * Task 2: Signature Centered Logo Splash -> Flight-to-Top-Left + Circular Radial Bloom Overlay
+ * Triggers cleanly both on initial website open and right after login/sign-up completes.
+ */
+export const LogoRadialRevealOverlay: React.FC<{
+  stage: 'splash' | 'flying' | 'done';
+  anchorX: number;
+  anchorY: number;
+  onFinish?: () => void;
+}> = ({ stage, anchorX, anchorY, onFinish }) => {
+  if (stage === 'done') return null;
+
+  const isFlying = stage === 'flying';
+  const centerX = typeof window !== 'undefined' ? window.innerWidth / 2 : 720;
+  const centerY = typeof window !== 'undefined' ? window.innerHeight / 2 : 450;
+  const targetDx = anchorX - centerX;
+  const targetDy = anchorY - centerY;
+
+  return (
+    <div
+      aria-hidden="true"
+      data-testid="logo-radial-reveal-overlay"
+      className={`fixed inset-0 z-[120] overflow-hidden ${
+        isFlying ? 'pointer-events-none' : 'pointer-events-auto'
+      }`}
+    >
+      {/* Expanding Luminous Ring Blooming Outward From Top-Left Anchor */}
+      {isFlying && (
+        <span
+          style={{ left: `${anchorX}px`, top: `${anchorY}px` }}
+          className="pointer-events-none fixed w-40 h-40 rounded-full border border-blue-400/45 dark:border-blue-300/35 radial-bloom-ring"
+        />
+      )}
+
+      {/* Centered Logo that Glides Directly Up to Exact Top-Left Resting Anchor */}
+      <div className="fixed inset-0 flex items-center justify-center pointer-events-none">
+        <motion.div
+          initial={{ x: 0, y: 0, scale: 1.35, opacity: 0 }}
+          animate={
+            isFlying
+              ? {
+                  x: targetDx,
+                  y: targetDy,
+                  scale: 0.56,
+                  opacity: [1, 1, 0],
+                }
+              : {
+                  x: 0,
+                  y: 0,
+                  scale: 1.25,
+                  opacity: 1,
+                }
+          }
+          transition={
+            isFlying
+              ? {
+                  duration: 0.86,
+                  ease: [0.22, 1, 0.36, 1],
+                  opacity: { times: [0, 0.78, 1], duration: 0.86 },
+                }
+              : { duration: 0.32, ease: [0.22, 1, 0.36, 1] }
+          }
+          onAnimationComplete={() => {
+            if (isFlying) {
+              onFinish?.();
+            }
+          }}
+          className="relative flex flex-col items-center gap-2.5"
+        >
+          <span className="pointer-events-none absolute -inset-5 rounded-full bg-blue-500/20 dark:bg-blue-400/20 blur-2xl" />
+          <FormaLogo size="xl" animateEntrance={!isFlying} isLoading={!isFlying} />
+          <motion.span
+            animate={{ opacity: isFlying ? 0 : 1, y: isFlying ? -6 : 0 }}
+            transition={{ duration: 0.22 }}
+            className="text-xs font-extrabold tracking-tight font-display text-slate-900 dark:text-white whitespace-nowrap"
+          >
+            Forma Studio
+          </motion.span>
+        </motion.div>
+      </div>
+    </div>
   );
 };

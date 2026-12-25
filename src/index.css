@@ -8,14 +8,19 @@
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
   }
 
-  html {
-    scrollbar-gutter: stable;
+  html,
+  body,
+  #root {
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
   }
 
   body {
     font-family: var(--font-sans);
     background-color: #f6f8fb;
-    overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -833,6 +838,35 @@ body,
     0 6px 16px -4px rgba(37, 99, 235, 0.28);
 }
 
+/* Independent Pane Scroll Isolation & Backdrop Scroll Lock */
+.independent-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  min-height: 0;
+}
+
+.scroll-lock-backdrop {
+  overscroll-behavior: contain;
+  touch-action: none;
+}
+
+/* Signature Circular Radial Reveal Bloom Animation */
+@keyframes radial-ring-pulse {
+  0% {
+    opacity: 0.72;
+    transform: translate(-50%, -50%) scale(0.2);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.8);
+  }
+}
+
+.radial-bloom-ring {
+  animation: radial-ring-pulse 860ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .skeleton-shimmer::after,
   .icon-upload-bounce,
@@ -843,7 +877,8 @@ body,
   .svg-check-draw,
   .completion-halo-burst,
   .liquid-wave-layer,
-  .liquid-wave-layer-slow {
+  .liquid-wave-layer-slow,
+  .radial-bloom-ring {
     animation: none !important;
   }
   .svg-check-draw {

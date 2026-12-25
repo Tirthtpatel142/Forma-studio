@@ -153,6 +153,18 @@ jobs:
           "
 
           yes | bubblewrap update --manifest="./twa-manifest.json" --skipVersionUpgrade
+
+          echo "=== Verifying Android 12+ Manifest & PNG Launcher Icons ==="
+          MANIFEST_PATH="app/src/main/AndroidManifest.xml"
+          test -f "$MANIFEST_PATH"
+          grep -q 'android:exported="true"' "$MANIFEST_PATH"
+          if find app/src/main/res -type f -name "*.svg" | grep -q .; then
+            echo "ERROR: Raw SVG found inside Android res/!"
+            exit 1
+          fi
+          find app/src/main/res -type f \( -name "*.png" -o -name "*.webp" \) | head -n 10
+          test "$(find app/src/main/res -type f -name "*.png" | wc -l)" -gt 0
+
           export BUBBLEWRAP_KEYSTORE_PASSWORD="${{ env.TWA_STORE_PASS }}"
           export BUBBLEWRAP_KEY_PASSWORD="${{ env.TWA_KEY_PASS }}"
           yes | bubblewrap build \
@@ -160,16 +172,53 @@ jobs:
             --signingKeyPath="./android.keystore" \
             --signingKeyAlias="${{ env.TWA_KEY_ALIAS }}"
 
-      - name: Package Release APK (forma-studio.apk)
+      - name: Align, Sign (v1/v2/v3) & Verify Release APK (forma-studio.apk)
         run: |
           mkdir -p apk-dist
-          SIGNED_APK=$(find android-twa -type f -name "*signed*.apk" | head -n 1 || true)
-          if [ -z "$SIGNED_APK" ]; then
-            SIGNED_APK=$(find android-twa -type f -name "*.apk" | head -n 1 || true)
+          # Pick the raw unsigned Gradle release APK explicitly (prior *signed*.apk glob accidentally matched app-release-unsigned.apk!)
+          RAW_APK=$(find android-twa/app/build/outputs/apk/release -type f -name "*.apk" | head -n 1 || true)
+          if [ -z "$RAW_APK" ]; then
+            RAW_APK=$(find android-twa -maxdepth 1 -type f -name "app-release-unsigned*.apk" | head -n 1 || true)
           fi
-          echo "Packaged APK source: $SIGNED_APK"
-          test -s "$SIGNED_APK"
-          cp "$SIGNED_APK" apk-dist/forma-studio.apk
+          echo "Raw Gradle APK source: $RAW_APK"
+          test -s "$RAW_APK"
+
+          BUILD_TOOLS_DIR="$ANDROID_HOME/build-tools/36.1.0"
+          if [ ! -d "$BUILD_TOOLS_DIR" ]; then
+            BUILD_TOOLS_DIR=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          fi
+          ZIPALIGN_BIN="$BUILD_TOOLS_DIR/zipalign"
+          APKSIGNER_BIN="$BUILD_TOOLS_DIR/apksigner"
+          test -x "$ZIPALIGN_BIN"
+          test -x "$APKSIGNER_BIN"
+
+          echo "=== 1. Aligning APK (zipalign -p -f -v 4) ==="
+          "$ZIPALIGN_BIN" -p -f -v 4 "$RAW_APK" apk-dist/forma-studio-aligned.apk
+
+          echo "=== 2. Signing APK with apksigner (v1 + v2 + v3) ==="
+          "$APKSIGNER_BIN" sign \
+            --ks android-twa/android.keystore \
+            --ks-key-alias "${{ env.TWA_KEY_ALIAS }}" \
+            --ks-pass "pass:${{ env.TWA_STORE_PASS }}" \
+            --key-pass "pass:${{ env.TWA_KEY_PASS }}" \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out apk-dist/forma-studio.apk \
+            apk-dist/forma-studio-aligned.apk
+          rm -f apk-dist/forma-studio-aligned.apk
+
+          echo "=== 3. Verifying Binary Format, Size, Zipalign & APK Signatures ==="
+          file apk-dist/forma-studio.apk
+          APK_BYTES=$(wc -c < apk-dist/forma-studio.apk)
+          echo "Final APK size: $APK_BYTES bytes"
+          test "$APK_BYTES" -gt 500000
+          if file apk-dist/forma-studio.apk | grep -qiE "HTML|ASCII text|XML"; then
+            echo "ERROR: APK is text/HTML instead of real Android ZIP binary!"
+            exit 1
+          fi
+          "$ZIPALIGN_BIN" -c -v -p 4 apk-dist/forma-studio.apk
+          "$APKSIGNER_BIN" verify --verbose --print-certs apk-dist/forma-studio.apk
           ls -lh apk-dist/forma-studio.apk
 
       - name: Upload APK Workflow Artifact

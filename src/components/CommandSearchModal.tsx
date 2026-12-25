@@ -168,7 +168,9 @@ export const CommandSearchModal: React.FC<CommandSearchModalProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18 }}
-          className="fixed inset-0 z-50 flex items-start justify-center pt-10 sm:pt-16 px-3 sm:px-4 bg-slate-950/65 backdrop-blur-md"
+          onWheel={(e) => e.stopPropagation()}
+          onTouchMove={(e) => e.preventDefault()}
+          className="fixed inset-0 z-50 flex items-start justify-center pt-10 sm:pt-16 px-3 sm:px-4 bg-slate-950/65 backdrop-blur-md scroll-lock-backdrop"
           role="dialog"
           aria-modal="true"
           aria-label="Global Studio Command Palette"
@@ -181,7 +183,8 @@ export const CommandSearchModal: React.FC<CommandSearchModalProps> = ({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -12, scale: 0.96 }}
             transition={{ type: 'spring', stiffness: 400, damping: 32 }}
-            className="w-full max-w-2xl glass-card rounded-2xl overflow-hidden shadow-2xl"
+            onWheel={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl glass-card rounded-2xl overflow-hidden shadow-2xl overscroll-contain"
           >
             <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 transition-all focus-within:bg-blue-500/[0.04]">
               <span className="w-8 h-8 rounded-full liquid-glass-pill-blue flex items-center justify-center shrink-0 transition-transform">

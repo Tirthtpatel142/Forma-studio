@@ -77,6 +77,7 @@ import {
   LiquidGlassDock,
   type LiquidGlassDockTab,
   SettingsDrawer,
+  LogoRadialRevealOverlay,
   UserAvatarBadge,
   AnimatedProcessingMeter,
   StageSkeletonLoader,
@@ -339,7 +340,13 @@ function FormaStudioWorkspace() {
   });
   const [sidebarMainGroupOpen, setSidebarMainGroupOpen] = useState<boolean>(false);
   const [sidebarCatsGroupOpen, setSidebarCatsGroupOpen] = useState<boolean>(true);
-  const [justEnteredStudio, setJustEnteredStudio] = useState<boolean>(false);
+  const [revealStage, setRevealStage] = useState<'splash' | 'flying' | 'done'>('splash');
+  const [revealAnchor, setRevealAnchor] = useState<{ x: number; y: number }>({ x: 34, y: 30 });
+  const [revealCycle, setRevealCycle] = useState<number>(1);
+  const topLeftLogoRef = useRef<HTMLAnchorElement>(null);
+  const mainCenterScrollRef = useRef<HTMLDivElement>(null);
+  const initialRevealPlayedRef = useRef<boolean>(false);
+  const revealTimersRef = useRef<number[]>([]);
   const sawUnauthenticatedGateRef = useRef<boolean>(false);
   const [osPrefersDark, setOsPrefersDark] = useState<boolean>(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -350,6 +357,44 @@ function FormaStudioWorkspace() {
   const [isSearchOpen, setIsSearchOpen] = useState<boolean>(false);
   const [isMobileToolDrawerOpen, setIsMobileToolDrawerOpen] = useState<boolean>(false);
 
+  const clearRevealTimers = () => {
+    revealTimersRef.current.forEach((id) => window.clearTimeout(id));
+    revealTimersRef.current = [];
+  };
+
+  const measureAndTriggerRadialReveal = (holdMs = 340) => {
+    clearRevealTimers();
+    setRevealStage('splash');
+    const t1 = window.setTimeout(() => {
+      const el = topLeftLogoRef.current;
+      if (el) {
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) {
+          setRevealAnchor({
+            x: Math.round(r.left + 16),
+            y: Math.round(r.top + r.height / 2),
+          });
+        }
+      } else {
+        setRevealAnchor({ x: 34, y: 30 });
+      }
+      setRevealCycle((c) => c + 1);
+      setRevealStage('flying');
+    }, holdMs);
+    const t2 = window.setTimeout(() => setRevealStage('done'), holdMs + 940);
+    revealTimersRef.current = [t1, t2];
+  };
+
+  useEffect(() => {
+    return () => clearRevealTimers();
+  }, []);
+
+  useEffect(() => {
+    if (authLoading || initialRevealPlayedRef.current) return;
+    initialRevealPlayedRef.current = true;
+    measureAndTriggerRadialReveal(360);
+  }, [authLoading]);
+
   useEffect(() => {
     if (!authLoading && !user && !isGuest) {
       sawUnauthenticatedGateRef.current = true;
@@ -357,13 +402,11 @@ function FormaStudioWorkspace() {
   }, [authLoading, user, isGuest]);
 
   useEffect(() => {
-    if (user && sawUnauthenticatedGateRef.current) {
+    if ((user || isGuest) && sawUnauthenticatedGateRef.current) {
       sawUnauthenticatedGateRef.current = false;
-      setJustEnteredStudio(true);
-      const t = window.setTimeout(() => setJustEnteredStudio(false), 450);
-      return () => window.clearTimeout(t);
+      measureAndTriggerRadialReveal(260);
     }
-  }, [user]);
+  }, [user, isGuest]);
 
   const requireAuthForAction = (actionLabel = 'complete this action'): boolean => {
     if (user && !isGuest) return true;
@@ -902,7 +945,6 @@ function FormaStudioWorkspace() {
         const a = document.createElement('a');
         a.href = resolution.downloadUrl;
         a.download = 'forma-studio.apk';
-        a.target = '_blank';
         a.rel = 'noopener noreferrer';
         document.body.appendChild(a);
         a.click();
@@ -1041,21 +1083,18 @@ function FormaStudioWorkspace() {
     return () => window.removeEventListener('forma-sw-update-available', onSwUpdate);
   }, []);
 
-  // Section 5 Scroll Progress Hairline listener
-  useEffect(() => {
-    const onScroll = () => {
-      const docHeight = document.documentElement.scrollHeight - window.innerHeight;
-      if (docHeight <= 0) {
-        setWorkbenchScrollProgress(0);
-      } else {
-        setWorkbenchScrollProgress(
-          Math.max(0, Math.min(100, Math.round((window.scrollY / docHeight) * 100)))
-        );
-      }
-    };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
+  // Section 5 Independent Center Pane Scroll Progress Hairline Handler
+  const handlePaneScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    const maxScroll = el.scrollHeight - el.clientHeight;
+    if (maxScroll <= 0) {
+      setWorkbenchScrollProgress(0);
+    } else {
+      setWorkbenchScrollProgress(
+        Math.max(0, Math.min(100, Math.round((el.scrollTop / maxScroll) * 100)))
+      );
+    }
+  };
 
   // Global Cmd+K / Ctrl+K, Alt+1..5 studio switchers, ? shortcuts modal, and Esc to close modals
   useEffect(() => {
@@ -1476,9 +1515,8 @@ function FormaStudioWorkspace() {
       setViewMode('workbench');
     }
 
-    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
+    setWorkbenchScrollProgress(0);
+    mainCenterScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleStudioSwitch = (sec: ActiveSection) => {
@@ -3336,7 +3374,7 @@ function FormaStudioWorkspace() {
       </div>
 
       {/* Scrollable Tool List */}
-      <div className="flex-1 overflow-y-auto py-1">
+      <div className="flex-1 independent-scroll py-1 pb-2">
         {renderToolListItems()}
       </div>
 
@@ -3375,123 +3413,133 @@ function FormaStudioWorkspace() {
     </div>
   );
 
-  // Mandatory Full-Screen Login Gate when user === null and not in Guest Mode
-  if (authLoading) {
+  const revealClipStyle: React.CSSProperties | undefined =
+    revealStage === 'done'
+      ? undefined
+      : {
+          clipPath:
+            revealStage === 'splash'
+              ? `circle(0% at ${revealAnchor.x}px ${revealAnchor.y}px)`
+              : `circle(150% at ${revealAnchor.x}px ${revealAnchor.y}px)`,
+          transition:
+            revealStage === 'flying'
+              ? 'clip-path 860ms cubic-bezier(0.22, 1, 0.36, 1)'
+              : 'none',
+        };
+
+  if (authLoading || (!user && !isGuest)) {
     return (
-      <div className="min-h-screen flex items-center justify-center relative text-slate-900 dark:text-slate-100">
+      <div className="h-[100dvh] max-h-[100dvh] w-full overflow-hidden relative bg-[#f6f8fb] dark:bg-[#070b14] text-slate-900 dark:text-slate-100">
         <div className="studio-backdrop" />
-        <div className="glass-card rounded-2xl px-8 py-7 flex flex-col items-center gap-3.5">
-          <FormaLogo size="lg" isLoading animateEntrance />
-          <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
-            Initializing Forma Studio Security Gate...
-          </div>
+        <LogoRadialRevealOverlay
+          stage={revealStage}
+          anchorX={revealAnchor.x}
+          anchorY={revealAnchor.y}
+          onFinish={() => setRevealStage('done')}
+        />
+        <div style={revealClipStyle} className="h-[100dvh] max-h-[100dvh] w-full overflow-hidden">
+          {authLoading ? (
+            <div className="h-full flex items-center justify-center relative">
+              <div className="glass-card rounded-2xl px-8 py-7 flex flex-col items-center gap-3.5">
+                <FormaLogo size="lg" isLoading animateEntrance />
+                <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                  Initializing Forma Studio Security Gate...
+                </div>
+              </div>
+            </div>
+          ) : (
+            <AuthModal
+              mode="fullscreen-gate"
+              isDark={isDark}
+              themeMode={themeMode}
+              onChangeThemeMode={handleChangeThemeMode}
+              onToggleTheme={handleCycleThemeMode}
+              onSuccessToast={(msg) => pushToast(msg, 'success')}
+            />
+          )}
         </div>
       </div>
     );
   }
 
-  if (!user && !isGuest) {
-    return (
-      <AuthModal
-        mode="fullscreen-gate"
-        isDark={isDark}
-        themeMode={themeMode}
-        onChangeThemeMode={handleChangeThemeMode}
-        onToggleTheme={handleCycleThemeMode}
-        onSuccessToast={(msg) => pushToast(msg, 'success')}
-      />
-    );
-  }
-
-  if (justEnteredStudio && user) {
-    return (
-      <div className="min-h-screen flex items-center justify-center relative text-slate-900 dark:text-slate-100 p-4">
-        <div className="studio-backdrop" />
-        <motion.div
-          initial={{ opacity: 0, scale: 0.92 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ type: 'spring', stiffness: 400, damping: 28 }}
-          className="glass-card glass-specular rounded-3xl px-8 py-7 flex flex-col items-center gap-3 text-center max-w-xs w-full shadow-2xl"
-        >
-          <FormaLogo size="lg" />
-          <AnimatedSelfDrawCheckmark size={38} />
-          <div className="text-base font-bold text-emerald-600 dark:text-emerald-400 font-display">
-            You are in
-          </div>
-          <div className="text-xs text-slate-500 dark:text-slate-400">
-            Welcome to Forma Studio, {user.displayName || user.email}
-          </div>
-        </motion.div>
-      </div>
-    );
-  }
-
-  const userInitial = isGuest
-    ? 'G'
-    : (user?.displayName || user?.email || 'U').trim().charAt(0).toUpperCase();
-
   return (
-    <div className="min-h-screen flex flex-col overflow-x-hidden max-w-full relative text-slate-900 dark:text-slate-100">
+    <div className="h-[100dvh] max-h-[100dvh] w-full overflow-hidden relative bg-[#f6f8fb] dark:bg-[#070b14] text-slate-900 dark:text-slate-100">
       <div className="studio-backdrop" />
-
-      {/* Section 5 Self-Initiated UI Micro-Interaction: Top Live Scroll Progress Hairline */}
+      <LogoRadialRevealOverlay
+        stage={revealStage}
+        anchorX={revealAnchor.x}
+        anchorY={revealAnchor.y}
+        onFinish={() => setRevealStage('done')}
+      />
       <div
-        aria-hidden="true"
-        className="fixed top-0 left-0 right-0 h-[2.5px] z-50 pointer-events-none bg-transparent"
+        style={revealClipStyle}
+        className="h-[100dvh] max-h-[100dvh] flex flex-col overflow-hidden max-w-full relative"
       >
+        {/* Section 5 Self-Initiated UI Micro-Interaction: Top Live Scroll Progress Hairline */}
         <div
-          className="h-full bg-gradient-to-r from-blue-500 via-indigo-500 to-emerald-500 transition-[width] duration-150 ease-out"
-          style={{ width: `${workbenchScrollProgress}%` }}
+          aria-hidden="true"
+          className="fixed top-0 left-0 right-0 h-[2.5px] z-50 pointer-events-none bg-transparent"
+        >
+          <div
+            className="h-full bg-gradient-to-r from-blue-500 via-indigo-500 to-emerald-500 transition-[width] duration-150 ease-out"
+            style={{ width: `${workbenchScrollProgress}%` }}
+          />
+        </div>
+
+        {/* Hidden Input Elements */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple={isMultiFileTool}
+          accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.html,.md,.txt,.csv,.xml,.png,.jpg,.jpeg,.webp,.gif,.bmp,.svg,.tiff,.tif,.heif,.avif,.jxl,.ico,.enc"
+          onChange={handleFileUpload}
+          className="hidden"
         />
-      </div>
+        <input
+          ref={stampInputRef}
+          type="file"
+          accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,.svg"
+          onChange={handleStampImageUpload}
+          className="hidden"
+        />
 
-      {/* Hidden Input Elements */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        multiple={isMultiFileTool}
-        accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.html,.md,.txt,.csv,.xml,.png,.jpg,.jpeg,.webp,.gif,.bmp,.svg,.tiff,.tif,.heif,.avif,.jxl,.ico,.enc"
-        onChange={handleFileUpload}
-        className="hidden"
-      />
-      <input
-        ref={stampInputRef}
-        type="file"
-        accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,.svg"
-        onChange={handleStampImageUpload}
-        className="hidden"
-      />
-
-      {/* Floating Unified Top Navigation Bar */}
-      <header className="mx-2 sm:mx-3 mt-2 sm:mt-2.5 px-2.5 sm:px-3.5 lg:px-4 py-1.5 rounded-2xl glass-panel border sticky top-2 z-30">
-        <div className="flex items-center justify-between gap-1.5 sm:gap-2">
-          {/* Left: Mobile Drawer Trigger + Brand-New Animated Forma Studio Logo */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0">
-            {(activeSection === 'pdf' ||
-              activeSection === 'image' ||
-              activeSection === 'extra') && (
-              <button
-                type="button"
-                onClick={() => setIsMobileToolDrawerOpen(true)}
-                aria-label="Open tool directory drawer"
-                className="md:hidden p-2 rounded-xl glass-well text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition-colors group shrink-0"
+        {/* Floating Unified Top Navigation Bar */}
+        <motion.header
+          key={`hdr-${revealCycle}`}
+          initial={{ opacity: 0.45, y: -8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.36, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
+          className="mx-2 sm:mx-3 mt-2 sm:mt-2.5 px-2.5 sm:px-3.5 lg:px-4 py-1.5 rounded-2xl glass-panel border shrink-0 z-30"
+        >
+          <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+            {/* Left: Mobile Drawer Trigger + Brand-New Animated Forma Studio Logo */}
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0">
+              {(activeSection === 'pdf' ||
+                activeSection === 'image' ||
+                activeSection === 'extra') && (
+                <button
+                  type="button"
+                  onClick={() => setIsMobileToolDrawerOpen(true)}
+                  aria-label="Open tool directory drawer"
+                  className="md:hidden p-2 rounded-xl glass-well text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition-colors group shrink-0"
+                >
+                  <Menu className="w-4 h-4 icon-spring" />
+                </button>
+              )}
+              <a
+                ref={topLeftLogoRef}
+                href="#top"
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleStudioSwitch('pdf');
+                }}
+                className="flex items-center gap-2 text-sm xl:text-base font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0 font-display group"
               >
-                <Menu className="w-4 h-4 icon-spring" />
-              </button>
-            )}
-            <a
-              href="#top"
-              onClick={(e) => {
-                e.preventDefault();
-                handleStudioSwitch('pdf');
-              }}
-              className="flex items-center gap-2 text-sm xl:text-base font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0 font-display group"
-            >
-              <FormaLogo size="sm" />
-              <span className="md:hidden lg:inline">Forma Studio</span>
-              <span className="hidden md:inline lg:hidden">Forma</span>
-            </a>
-          </div>
+                <FormaLogo size="sm" />
+                <span className="md:hidden lg:inline">Forma Studio</span>
+                <span className="hidden md:inline lg:hidden">Forma</span>
+              </a>
+            </div>
 
           {/* Center (Tablet & Desktop >= 768px): Liquid Glass Name Pill + Fast-Glide Magnification Dock */}
           <nav aria-label="Primary studio navigation">
@@ -3825,7 +3873,7 @@ function FormaStudioWorkspace() {
             )}
           </div>
         </div>
-      </header>
+      </motion.header>
 
       {/* Mobile Anchored Floating "04 — Name Pill" + Fast-Slide "Glass Dock" Magnification Wave (< 768px) */}
       <nav
@@ -3858,7 +3906,9 @@ function FormaStudioWorkspace() {
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.2 }}
-                className="fixed inset-0 bg-slate-950/65 backdrop-blur-sm"
+                onWheel={(e) => e.stopPropagation()}
+                onTouchMove={(e) => e.preventDefault()}
+                className="fixed inset-0 bg-slate-950/65 backdrop-blur-sm scroll-lock-backdrop"
                 onClick={() => setIsMobileToolDrawerOpen(false)}
               />
               <motion.aside
@@ -3866,7 +3916,8 @@ function FormaStudioWorkspace() {
                 animate={{ x: 0 }}
                 exit={{ x: '-100%' }}
                 transition={{ type: 'spring', stiffness: 380, damping: 36 }}
-                className="relative z-10 w-80 max-w-[85vw] h-full glass-panel glass-specular border-r flex flex-col shadow-2xl overflow-hidden"
+                onWheel={(e) => e.stopPropagation()}
+                className="relative z-10 w-80 max-w-[85vw] h-full glass-panel glass-specular border-r flex flex-col shadow-2xl overflow-hidden overscroll-contain"
               >
                 {renderLiquidSidebarBody(true)}
               </motion.aside>
@@ -3874,113 +3925,125 @@ function FormaStudioWorkspace() {
           )}
       </AnimatePresence>
 
-      {/* Main Content Area */}
-      <main className="flex-1 flex flex-col min-w-0 max-w-full pb-24 lg:pb-2">
+      {/* Main Content Area (Strictly Locked Within 100dvh Viewport; Children Scroll Independently) */}
+      <main className="flex-1 min-h-0 flex flex-col min-w-0 max-w-full overflow-hidden">
         {activeSection === 'pipelines' ? (
-          <motion.div
-            key="view-pipelines"
-            initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
-            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-            className="max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-7"
+          <div
+            ref={mainCenterScrollRef}
+            onScroll={handlePaneScroll}
+            className="flex-1 independent-scroll pb-24 md:pb-6"
           >
-            {errorMessage && (
-              <div className="mb-4 p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl flex items-center justify-between gap-3 text-xs text-rose-800 dark:text-rose-200">
-                <div className="flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0" />
-                  <span>{errorMessage}</span>
+            <motion.div
+              key="view-pipelines"
+              initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
+              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              className="max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6"
+            >
+              {errorMessage && (
+                <div className="mb-4 p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl flex items-center justify-between gap-3 text-xs text-rose-800 dark:text-rose-200">
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0" />
+                    <span>{errorMessage}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setErrorMessage(null)}
+                    className="p-1 hover:bg-rose-100 dark:hover:bg-rose-900 rounded"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setErrorMessage(null)}
-                  className="p-1 hover:bg-rose-100 dark:hover:bg-rose-900 rounded"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
-            <PipelinesBuilderView
-              pipelineFiles={pipelineFiles}
-              onUploadPipelineFiles={handleUploadPipelineFiles}
-              onRemovePipelineFile={(id) =>
-                setPipelineFiles((prev) => prev.filter((f) => f.id !== id))
-              }
-              onClearPipelineFiles={() => {
-                setPipelineFiles([]);
-                setPipelineLastResult(null);
-                setPipelineSummary(null);
-              }}
-              onRunPipeline={handleExecutePipeline}
-              isRunning={isProcessing}
-              lastSummary={pipelineSummary}
-              lastResultOutput={pipelineLastResult}
-              onOpenOutputPreview={handlePreviewCompletedItem}
-              onDownloadOutputItem={(item) =>
-                triggerDownloadBytes(item.fileName, item.mimeType, item.outputBytes)
-              }
-              customPresets={customPipelinePresets}
-              onSaveCustomPreset={(name, steps) => {
-                if (!requireAuthForAction('save custom pipeline presets')) return;
-                const preset: SavedPipelinePreset = {
-                  id: `preset-${Date.now()}`,
-                  name,
-                  createdAt: new Date().toTimeString().slice(0, 8),
-                  steps,
-                };
-                setCustomPipelinePresets((prev) => [preset, ...prev]);
-                pushToast(`Saved pipeline preset "${name}"`, 'success');
-              }}
-              onDeleteCustomPreset={(presetId) => {
-                if (!requireAuthForAction('delete pipeline presets')) return;
-                setCustomPipelinePresets((prev) => prev.filter((p) => p.id !== presetId));
-                pushToast('Deleted custom pipeline preset', 'info');
-              }}
-              isGuestMode={isGuest}
-              onRequireLogin={requireAuthForAction}
-            />
-          </motion.div>
+              )}
+              <PipelinesBuilderView
+                pipelineFiles={pipelineFiles}
+                onUploadPipelineFiles={handleUploadPipelineFiles}
+                onRemovePipelineFile={(id) =>
+                  setPipelineFiles((prev) => prev.filter((f) => f.id !== id))
+                }
+                onClearPipelineFiles={() => {
+                  setPipelineFiles([]);
+                  setPipelineLastResult(null);
+                  setPipelineSummary(null);
+                }}
+                onRunPipeline={handleExecutePipeline}
+                isRunning={isProcessing}
+                lastSummary={pipelineSummary}
+                lastResultOutput={pipelineLastResult}
+                onOpenOutputPreview={handlePreviewCompletedItem}
+                onDownloadOutputItem={(item) =>
+                  triggerDownloadBytes(item.fileName, item.mimeType, item.outputBytes)
+                }
+                customPresets={customPipelinePresets}
+                onSaveCustomPreset={(name, steps) => {
+                  if (!requireAuthForAction('save custom pipeline presets')) return;
+                  const preset: SavedPipelinePreset = {
+                    id: `preset-${Date.now()}`,
+                    name,
+                    createdAt: new Date().toTimeString().slice(0, 8),
+                    steps,
+                  };
+                  setCustomPipelinePresets((prev) => [preset, ...prev]);
+                  pushToast(`Saved pipeline preset "${name}"`, 'success');
+                }}
+                onDeleteCustomPreset={(presetId) => {
+                  if (!requireAuthForAction('delete pipeline presets')) return;
+                  setCustomPipelinePresets((prev) => prev.filter((p) => p.id !== presetId));
+                  pushToast('Deleted custom pipeline preset', 'info');
+                }}
+                isGuestMode={isGuest}
+                onRequireLogin={requireAuthForAction}
+              />
+            </motion.div>
+          </div>
         ) : activeSection === 'system' ? (
-          <motion.div
-            key="view-system"
-            initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
-            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-            className="max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-7"
+          <div
+            ref={mainCenterScrollRef}
+            onScroll={handlePaneScroll}
+            className="flex-1 independent-scroll pb-24 md:pb-6"
           >
-            <SystemAndLogsView
-              importedFiles={importedHistory}
-              completedOutputs={completedOutputs}
-              logs={auditLogs}
-              onPreviewImported={handlePreviewImportedItem}
-              onDownloadImported={(item) =>
-                triggerDownloadBytes(
-                  item.name,
-                  item.kind === 'pdf' ? 'application/pdf' : 'application/octet-stream',
-                  item.bytes
-                )
-              }
-              onRemoveImported={(id) =>
-                setImportedHistory((prev) => prev.filter((item) => item.id !== id))
-              }
-              onPreviewCompleted={handlePreviewCompletedItem}
-              onDownloadCompleted={(item) =>
-                triggerDownloadBytes(item.fileName, item.mimeType, item.outputBytes)
-              }
-              onRemoveCompleted={(id) =>
-                setCompletedOutputs((prev) => prev.filter((item) => item.id !== id))
-              }
-              onClearHistory={() => {
-                setImportedHistory([]);
-                setCompletedOutputs([]);
-                setAuditLogs([]);
-              }}
-              isGuestMode={isGuest}
-              onRequireLogin={requireAuthForAction}
-            />
-          </motion.div>
+            <motion.div
+              key="view-system"
+              initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
+              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              className="max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6"
+            >
+              <SystemAndLogsView
+                importedFiles={importedHistory}
+                completedOutputs={completedOutputs}
+                logs={auditLogs}
+                onPreviewImported={handlePreviewImportedItem}
+                onDownloadImported={(item) =>
+                  triggerDownloadBytes(
+                    item.name,
+                    item.kind === 'pdf' ? 'application/pdf' : 'application/octet-stream',
+                    item.bytes
+                  )
+                }
+                onRemoveImported={(id) =>
+                  setImportedHistory((prev) => prev.filter((item) => item.id !== id))
+                }
+                onPreviewCompleted={handlePreviewCompletedItem}
+                onDownloadCompleted={(item) =>
+                  triggerDownloadBytes(item.fileName, item.mimeType, item.outputBytes)
+                }
+                onRemoveCompleted={(id) =>
+                  setCompletedOutputs((prev) => prev.filter((item) => item.id !== id))
+                }
+                onClearHistory={() => {
+                  setImportedHistory([]);
+                  setCompletedOutputs([]);
+                  setAuditLogs([]);
+                }}
+                isGuestMode={isGuest}
+                onRequireLogin={requireAuthForAction}
+              />
+            </motion.div>
+          </div>
         ) : (
           /* PDF Studio, Image Studio & Calc Studio Responsive Layout */
-          <div className="flex-1 flex flex-col md:flex-row min-w-0">
+          <div className="flex-1 min-h-0 flex flex-col md:flex-row min-w-0 overflow-hidden">
             {/* Tablet & Desktop Collapsible Liquid Glass Sidebar (Morphs smoothly between Slim Glass Rail and Expanded Panel) */}
             {!isFocusCanvasMode && (
               <motion.aside
@@ -3990,7 +4053,7 @@ function FormaStudioWorkspace() {
                 initial={false}
                 animate={{ width: isSidebarCollapsed ? 68 : 276 }}
                 transition={{ type: 'spring', stiffness: 360, damping: 32, mass: 0.9 }}
-                className={`hidden md:flex shrink-0 glass-panel glass-specular border md:m-3 md:mr-0 md:rounded-2xl flex-col md:h-[calc(100vh-84px)] md:sticky md:top-[76px] z-20 ${
+                className={`hidden md:flex shrink-0 glass-panel glass-specular border md:my-2.5 md:ml-3 md:mr-0 md:rounded-2xl flex-col min-h-0 self-stretch z-20 ${
                   isSidebarCollapsed ? 'overflow-visible' : 'overflow-hidden'
                 }`}
               >
@@ -4050,7 +4113,7 @@ function FormaStudioWorkspace() {
                       </button>
                     </div>
 
-                    <div className="flex-1 w-full overflow-y-auto flex flex-col items-center gap-1.5 px-1.5 py-1 no-scrollbar min-h-0">
+                    <div className="flex-1 w-full independent-scroll flex flex-col items-center gap-1.5 px-1.5 py-1 no-scrollbar">
                       {filteredTools.slice(0, 36).map((tool) => {
                         const isSelected = activeTool.id === tool.id && viewMode === 'workbench';
                         const railPillClass =
@@ -4133,11 +4196,13 @@ function FormaStudioWorkspace() {
             {/* Center & Right Stage */}
             {viewMode === 'directory' ? (
               <motion.div
+                ref={mainCenterScrollRef}
+                onScroll={handlePaneScroll}
                 key={`directory-${activeSection}`}
                 initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
                 animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
                 transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                className="flex-1 p-3 sm:p-5 overflow-y-auto space-y-4 min-w-0"
+                className="flex-1 p-3 sm:p-5 pb-24 md:pb-6 independent-scroll space-y-4 min-w-0"
               >
                 <div className="glass-card rounded-2xl p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
@@ -4184,9 +4249,9 @@ function FormaStudioWorkspace() {
               </motion.div>
             ) : activeSection === 'extra' ? (
               /* Calculator and Converter Studio Workbench */
-              <div className="flex-1 flex flex-col min-w-0">
+              <div className="flex-1 min-h-0 flex flex-col min-w-0 overflow-hidden">
                 {/* Mobile Tool Command Card (< 768px) */}
-                <div className="md:hidden mx-3 mt-3 p-3.5 glass-panel border rounded-2xl space-y-2.5">
+                <div className="md:hidden mx-3 mt-2.5 p-3 glass-panel border rounded-2xl space-y-2 shrink-0">
                   <div className="flex items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span className="w-8 h-8 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 font-mono text-xs font-bold flex items-center justify-center shrink-0">
@@ -4244,7 +4309,11 @@ function FormaStudioWorkspace() {
                   </div>
                 </div>
 
-                <div className="flex-1 overflow-y-auto min-w-0">
+                <div
+                  ref={mainCenterScrollRef}
+                  onScroll={handlePaneScroll}
+                  className="flex-1 independent-scroll pb-24 md:pb-6 min-w-0"
+                >
                   <StudioErrorBoundary
                     toolName={activeTool.name}
                     onResetTool={handleClearToolFiles}
@@ -4334,14 +4403,16 @@ function FormaStudioWorkspace() {
               /* Workbench: Tablet & Desktop side-by-side Split-Pane grid (Center + Right Inspector), Mobile ordered (Upload -> Params/Run -> Preview/Output) */
               <StudioErrorBoundary toolName={activeTool.name} onResetTool={handleClearToolFiles}>
                 <div
-                  className={`flex-1 grid grid-cols-1 md:grid-rows-[auto_minmax(0,1fr)] ${
+                  ref={mainCenterScrollRef}
+                  onScroll={handlePaneScroll}
+                  className={`flex-1 min-h-0 flex flex-col overflow-y-auto overscroll-contain pb-24 md:pb-0 md:overflow-hidden md:grid md:grid-rows-[auto_minmax(0,1fr)] ${
                     isWideCanvasRatio
                       ? 'md:grid-cols-[minmax(0,1fr)_265px] lg:grid-cols-[minmax(0,1fr)_290px]'
                       : 'md:grid-cols-[minmax(0,1fr)_290px] lg:grid-cols-[minmax(0,1fr)_355px]'
                   } min-w-0`}
                 >
                 {/* Mobile Tool Command Card (< 768px only; Tablet >= 768px shows full split-pane) */}
-                <div className="md:hidden mx-3 mt-2.5 p-3 glass-panel border rounded-2xl space-y-2">
+                <div className="md:hidden mx-3 mt-2.5 p-3 glass-panel border rounded-2xl space-y-2 shrink-0">
                   <div className="flex items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span
@@ -4436,7 +4507,7 @@ function FormaStudioWorkspace() {
                 </div>
 
                 {/* Extended Target #3: In-Tool View Tabs Name Pill Switcher (Settings / Preview / Output) */}
-                <div className="md:hidden mx-3 mt-2" data-testid="in-tool-view-tabs">
+                <div className="md:hidden mx-3 mt-2 shrink-0" data-testid="in-tool-view-tabs">
                   <div className="flex items-center p-1 rounded-full glass-well border border-slate-200/70 dark:border-slate-800/80 gap-1">
                     {(
                       [
@@ -4483,7 +4554,7 @@ function FormaStudioWorkspace() {
                 <div
                   className={`${
                     inToolViewTab === 'output' ? 'hidden md:block' : ''
-                  } order-1 md:col-start-1 md:row-start-1 p-3 sm:p-4 pb-2 space-y-3 min-w-0`}
+                  } order-1 md:col-start-1 md:row-start-1 md:max-h-[44%] md:independent-scroll p-3 sm:p-4 pb-2 space-y-3 min-w-0`}
                 >
                   {/* Elevated Animated Tablet & Desktop Tool Hero Card */}
                   <motion.div
@@ -4967,7 +5038,7 @@ function FormaStudioWorkspace() {
                   aria-label="Tool parameter inspector"
                   className={`${
                     inToolViewTab !== 'settings' ? 'hidden md:flex' : 'flex'
-                  } order-2 md:order-none md:col-start-2 md:row-start-1 md:row-span-2 mx-3 mb-3 md:m-3 md:ml-0 rounded-2xl glass-panel border p-3.5 sm:p-4 flex-col justify-between gap-4 min-w-0 transition-shadow ${
+                  } order-2 md:order-none md:col-start-2 md:row-start-1 md:row-span-2 mx-3 mb-3 md:my-2.5 md:mr-3 md:ml-0 md:min-h-0 md:overflow-hidden rounded-2xl glass-panel border p-3.5 sm:p-4 flex-col justify-between gap-3 min-w-0 shrink-0 transition-shadow ${
                     inToolViewTab === 'settings'
                       ? activeSection === 'pdf'
                         ? 'md:ring-1 md:ring-blue-500/30'
@@ -4975,7 +5046,7 @@ function FormaStudioWorkspace() {
                       : ''
                   }`}
                 >
-                  <div className="space-y-3">
+                  <div className="md:flex-1 md:independent-scroll md:pr-1 space-y-3">
                     <div className="pb-3 border-b border-slate-200/80 dark:border-slate-800 space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span
@@ -5523,7 +5594,7 @@ function FormaStudioWorkspace() {
                   </div>
 
                   {/* Primary Execution Action */}
-                  <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800 space-y-3">
+                  <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800 space-y-2.5 shrink-0">
                     <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                       <span>Target Format</span>
                       <span
@@ -5553,9 +5624,10 @@ function FormaStudioWorkspace() {
 
                 {/* Bottom Center Block (Tablet & Desktop Col 1 Row 2, Mobile Order 3): Preview Stage & Output Banner */}
                 <div
+                  onScroll={handlePaneScroll}
                   className={`${
                     inToolViewTab === 'settings' ? 'hidden md:block' : ''
-                  } order-3 md:col-start-1 md:row-start-2 px-3 sm:px-4 pb-3 pt-1 sm:pt-2 space-y-3 min-w-0`}
+                  } order-3 md:col-start-1 md:row-start-2 md:h-full md:independent-scroll px-3 sm:px-4 pb-3 pt-1 sm:pt-2 space-y-3 min-w-0`}
                 >
                   <div
                     className={`min-h-[250px] sm:min-h-[280px] bg-checkerboard glass-card glass-specular rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between relative overflow-hidden transition-shadow ${
@@ -6559,19 +6631,19 @@ function FormaStudioWorkspace() {
         )}
       </main>
 
-      {/* Minimal Footer */}
-      <footer className="px-4 sm:px-6 pt-3 pb-24 md:pb-3.5 glass-panel border-t flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-        <div>
-          Forma Studio — {TOTAL_TOOLS_COUNT} Tools ({PDF_TOOLS.length} PDF · {IMAGE_TOOLS.length} Image · {EXTRA_TOOLS.length} Calculator &amp; Converter) · 100% Local Browser Processing
+      {/* Minimal Compact Desktop Footer (zero dead space on mobile/desktop) */}
+      <footer className="hidden md:flex shrink-0 px-4 py-1.5 glass-panel border-t items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+        <div className="truncate">
+          Forma Studio — {TOTAL_TOOLS_COUNT} Tools ({PDF_TOOLS.length} PDF · {IMAGE_TOOLS.length} Image · {EXTRA_TOOLS.length} Calc) · 100% On-Device
         </div>
-        <div className="flex flex-wrap items-center justify-center gap-3 font-mono tabular-nums">
+        <div className="flex flex-wrap items-center justify-center gap-2.5 font-mono tabular-nums shrink-0">
           <button
             type="button"
             onClick={() => handleDownloadApk(false)}
             data-testid="footer-download-apk-button"
             className="hover:text-emerald-600 dark:hover:text-emerald-400 flex items-center gap-1 group"
           >
-            <Smartphone className="w-3.5 h-3.5 text-emerald-500 icon-spring" />
+            <Smartphone className="w-3 h-3 text-emerald-500 icon-spring" />
             <span>{apkChecking ? 'Checking APK...' : 'Download APK'}</span>
           </button>
           <span aria-hidden="true">·</span>
@@ -6580,7 +6652,7 @@ function FormaStudioWorkspace() {
             onClick={() => setIsSettingsOpen(true)}
             className="hover:text-blue-600 dark:hover:text-blue-400 flex items-center gap-1 group"
           >
-            <Settings className="w-3.5 h-3.5 icon-gear-spin" />
+            <Settings className="w-3 h-3 icon-gear-spin" />
             <span>Settings</span>
           </button>
           <span aria-hidden="true">·</span>
@@ -6589,7 +6661,7 @@ function FormaStudioWorkspace() {
             onClick={() => setIsShortcutsOpen(true)}
             className="hover:text-blue-600 dark:hover:text-blue-400 flex items-center gap-1 group"
           >
-            <Keyboard className="w-3.5 h-3.5 icon-spring" />
+            <Keyboard className="w-3 h-3 icon-spring" />
             <span>Shortcuts (?)</span>
           </button>
           <span aria-hidden="true">·</span>
@@ -6632,8 +6704,10 @@ function FormaStudioWorkspace() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
+            onWheel={(e) => e.stopPropagation()}
+            onTouchMove={(e) => e.preventDefault()}
             onClick={() => setIsShortcutsOpen(false)}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md scroll-lock-backdrop"
             role="dialog"
             aria-modal="true"
             aria-label="Keyboard Shortcuts Cheat-Sheet"
@@ -6643,8 +6717,9 @@ function FormaStudioWorkspace() {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.94, y: 14 }}
               transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+              onWheel={(e) => e.stopPropagation()}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md glass-card rounded-2xl shadow-2xl overflow-hidden"
+              className="w-full max-w-md glass-card rounded-2xl shadow-2xl overflow-hidden overscroll-contain"
             >
               <div className="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
@@ -6686,10 +6761,10 @@ function FormaStudioWorkspace() {
         )}
       </AnimatePresence>
 
-      {/* Primary Target #8: Non-Blocking Liquid Glass Name-Pill Toast Stack */}
+      {/* Primary Target #8: Non-Blocking Liquid Glass Name-Pill Toast Stack (Top-Center so it never overlaps docks or drawers) */}
       <div
         aria-live="polite"
-        className="fixed bottom-20 md:bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 max-w-md w-[calc(100vw-1.5rem)] pointer-events-none"
+        className="fixed top-[62px] sm:top-[68px] left-1/2 -translate-x-1/2 z-[70] flex flex-col items-center gap-2 max-w-md w-[calc(100vw-1.5rem)] pointer-events-none"
       >
         <AnimatePresence>
           {toasts.map((t) => (
@@ -6944,8 +7019,10 @@ function FormaStudioWorkspace() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
+            onWheel={(e) => e.stopPropagation()}
+            onTouchMove={(e) => e.preventDefault()}
             onClick={() => setAssetPreviewModal(null)}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md scroll-lock-backdrop"
             role="dialog"
             aria-modal="true"
             aria-label="Output Asset Preview"
@@ -6955,8 +7032,9 @@ function FormaStudioWorkspace() {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.94, y: 14 }}
               transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+              onWheel={(e) => e.stopPropagation()}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-3xl max-h-[88vh] glass-card rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+              className="w-full max-w-3xl max-h-[88dvh] glass-card rounded-2xl shadow-2xl flex flex-col overflow-hidden overscroll-contain"
             >
               <div className="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
                 <div className="min-w-0">
@@ -7099,7 +7177,9 @@ function FormaStudioWorkspace() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.18 }}
-              className="fixed inset-0 bg-slate-950/65 backdrop-blur-sm"
+              onWheel={(e) => e.stopPropagation()}
+              onTouchMove={(e) => e.preventDefault()}
+              className="fixed inset-0 bg-slate-950/65 backdrop-blur-sm scroll-lock-backdrop"
               onClick={() => setIsMobileInspectorSheetOpen(false)}
             />
             <motion.div
@@ -7107,13 +7187,14 @@ function FormaStudioWorkspace() {
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
               transition={{ type: 'spring', stiffness: 400, damping: 36 }}
+              onWheel={(e) => e.stopPropagation()}
               data-testid="mobile-inspector-bottom-sheet"
-              className="relative z-10 max-h-[82vh] rounded-t-2xl glass-panel glass-specular border-t flex flex-col shadow-2xl overflow-hidden"
+              className="relative z-10 max-h-[82dvh] rounded-t-2xl glass-panel glass-specular border-t flex flex-col shadow-2xl overflow-hidden overscroll-contain"
             >
               <div className="pt-2.5 pb-1 flex justify-center shrink-0">
                 <span className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700" />
               </div>
-              <div className="px-4 py-2.5 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
+              <div className="px-4 py-2.5 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
                 <div className="min-w-0">
                   <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
                     #{activeTool.number} {activeTool.name} — Parameters
@@ -7131,7 +7212,7 @@ function FormaStudioWorkspace() {
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="flex-1 overflow-y-auto p-4 space-y-3.5">
+              <div className="flex-1 independent-scroll p-4 space-y-3.5">
                 {activeTool.params.length === 0 ? (
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     Zero extra parameters needed — ready to execute on your uploaded file.
@@ -7331,15 +7412,19 @@ function FormaStudioWorkspace() {
 
       {/* Extended Target #10: Compact PWA Install & SW Update Floating Liquid Glass Name Pills */}
       <AnimatePresence>
-        {swWaitingWorker ? (
+        {!isSettingsOpen &&
+        !isMobileToolDrawerOpen &&
+        !isMobileInspectorSheetOpen &&
+        !isGuestAuthModalOpen &&
+        swWaitingWorker ? (
           <motion.div
             key="sw-update-pill"
-            initial={{ opacity: 0, y: 20, scale: 0.9 }}
+            initial={{ opacity: 0, y: -16, scale: 0.92 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 18, scale: 0.92 }}
+            exit={{ opacity: 0, y: -14, scale: 0.92 }}
             transition={{ type: 'spring', stiffness: 420, damping: 30 }}
             data-testid="sw-update-toast"
-            className="fixed bottom-20 md:bottom-5 right-3 sm:right-5 z-50 liquid-glass-pill-blue rounded-full px-3.5 py-2 shadow-2xl flex items-center gap-2.5 text-xs"
+            className="fixed top-[62px] md:top-[68px] left-1/2 -translate-x-1/2 z-[35] liquid-glass-pill-blue rounded-full px-3.5 py-2 shadow-2xl flex items-center gap-2.5 text-xs"
           >
             <RefreshCw className="w-3.5 h-3.5 shrink-0 icon-spring" />
             <span className="font-bold whitespace-nowrap">New Update Ready</span>
@@ -7360,17 +7445,21 @@ function FormaStudioWorkspace() {
             </button>
           </motion.div>
         ) : (
+          !isSettingsOpen &&
+          !isMobileToolDrawerOpen &&
+          !isMobileInspectorSheetOpen &&
+          !isGuestAuthModalOpen &&
           pwaInstall.canPromptNativeInstall &&
           !pwaInstall.isPwaInstalled &&
           !dismissedInstallPill && (
             <motion.div
               key="pwa-install-pill"
-              initial={{ opacity: 0, y: 20, scale: 0.9 }}
+              initial={{ opacity: 0, y: -16, scale: 0.92 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 18, scale: 0.92 }}
+              exit={{ opacity: 0, y: -14, scale: 0.92 }}
               transition={{ type: 'spring', stiffness: 420, damping: 30 }}
               data-testid="pwa-install-floating-pill"
-              className="fixed bottom-20 md:bottom-5 right-3 sm:right-5 z-40 liquid-glass-pill-emerald rounded-full px-3.5 py-2 shadow-2xl flex items-center gap-2 text-xs"
+              className="fixed top-[62px] md:top-[68px] left-1/2 -translate-x-1/2 z-[35] liquid-glass-pill-emerald rounded-full px-3.5 py-2 shadow-2xl flex items-center gap-2 text-xs"
             >
               <Smartphone className="w-3.5 h-3.5 shrink-0 icon-spring" />
               <button
@@ -7392,6 +7481,7 @@ function FormaStudioWorkspace() {
           )
         )}
       </AnimatePresence>
+      </div>
     </div>
   );
 }

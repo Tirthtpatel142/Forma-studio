@@ -66,8 +66,10 @@ export const SmartDropDetectModal: React.FC<{
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18 }}
+          onWheel={(e) => e.stopPropagation()}
+          onTouchMove={(e) => e.preventDefault()}
           onClick={onClose}
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-md scroll-lock-backdrop"
           role="dialog"
           aria-modal="true"
           aria-label="Smart Universal File Drop & Auto-Tool Detection"
@@ -77,8 +79,9 @@ export const SmartDropDetectModal: React.FC<{
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 14 }}
             transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+            onWheel={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl glass-card glass-specular rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh]"
+            className="w-full max-w-2xl glass-card glass-specular rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[88dvh] overscroll-contain"
             data-testid="smart-drop-modal"
           >
             <div className="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
@@ -245,8 +248,10 @@ export const PreFlightAuditorModal: React.FC<{
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18 }}
+          onWheel={(e) => e.stopPropagation()}
+          onTouchMove={(e) => e.preventDefault()}
           onClick={onClose}
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-md scroll-lock-backdrop"
           role="dialog"
           aria-modal="true"
           aria-label="Pre-Flight Privacy and Spec Auditor"
@@ -256,8 +261,9 @@ export const PreFlightAuditorModal: React.FC<{
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 14 }}
             transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+            onWheel={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl glass-card glass-specular rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[86vh]"
+            className="w-full max-w-xl glass-card glass-specular rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[86dvh] overscroll-contain"
             data-testid="preflight-auditor-modal"
           >
             <div className="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
@@ -691,7 +697,9 @@ export const ApkDownloadFallbackModal: React.FC<{
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18 }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-md"
+          onWheel={(e) => e.stopPropagation()}
+          onTouchMove={(e) => e.preventDefault()}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-md scroll-lock-backdrop"
           role="dialog"
           aria-modal="true"
           aria-label="Android APK Release Status"
@@ -704,7 +712,8 @@ export const ApkDownloadFallbackModal: React.FC<{
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.96 }}
             transition={{ type: 'spring', stiffness: 390, damping: 32 }}
-            className="w-full max-w-md glass-card glass-specular rounded-2xl overflow-hidden shadow-2xl border border-slate-200/80 dark:border-slate-700/80"
+            onWheel={(e) => e.stopPropagation()}
+            className="w-full max-w-md max-h-[90dvh] independent-scroll glass-card glass-specular rounded-2xl overflow-hidden shadow-2xl border border-slate-200/80 dark:border-slate-700/80"
           >
             <div className="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
@@ -1359,7 +1368,9 @@ export const StudioScratchpadDrawer: React.FC<{
     <AnimatePresence>
       {isOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-md"
+          onWheel={(e) => e.stopPropagation()}
+          onTouchMove={(e) => e.preventDefault()}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-md scroll-lock-backdrop"
           role="dialog"
           aria-modal="true"
           aria-label="Studio Scratchpad"
@@ -1372,7 +1383,8 @@ export const StudioScratchpadDrawer: React.FC<{
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.96 }}
             transition={{ type: 'spring', stiffness: 390, damping: 32 }}
-            className="w-full max-w-lg glass-card glass-specular rounded-2xl overflow-hidden shadow-2xl border border-slate-200/80 dark:border-slate-700/80"
+            onWheel={(e) => e.stopPropagation()}
+            className="w-full max-w-lg max-h-[90dvh] flex flex-col glass-card glass-specular rounded-2xl overflow-hidden overscroll-contain shadow-2xl border border-slate-200/80 dark:border-slate-700/80"
           >
             <div className="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
