@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useId } from 'react';
+import React, { useState, useEffect, useId, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   X,
@@ -27,27 +27,532 @@ import type { StudioAuthUser } from '../contexts/AuthContext';
 import type { StudioPlatformMode, ThemeMode } from '../utils/platformRuntime';
 
 /**
- * Clean Architectural Logo Emblem (Zero spinning ring clutter)
+ * Brand-New Flagship Animated Forma Studio Emblem SVG
+ * Sculpted geometric Liquid Glass prism + layered Folded-F monogram.
+ * Harmonized strictly to Forma Studio Blue / Indigo / Sky / Emerald CSS tokens.
  */
-export const AnimatedOrbitalLogo: React.FC<{ size?: 'sm' | 'md' | 'lg' }> = ({ size = 'sm' }) => {
+export const FormaLogo: React.FC<{
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+  animateEntrance?: boolean;
+  isLoading?: boolean;
+  className?: string;
+}> = ({ size = 'sm', animateEntrance = false, isLoading = false, className = '' }) => {
+  const uid = useId().replace(/:/g, '');
   const dims =
-    size === 'lg'
-      ? { box: 'w-12 h-12 rounded-2xl', img: 'w-8 h-8' }
+    size === 'xl'
+      ? 'w-14 h-14 rounded-[18px]'
+      : size === 'lg'
+      ? 'w-12 h-12 rounded-2xl'
       : size === 'md'
-      ? { box: 'w-10 h-10 rounded-xl', img: 'w-6.5 h-6.5' }
-      : { box: 'w-8 h-8 rounded-xl', img: 'w-5.5 h-5.5' };
+      ? 'w-10 h-10 rounded-[13px]'
+      : size === 'xs'
+      ? 'w-6 h-6 rounded-lg'
+      : 'w-8 h-8 rounded-xl';
 
   return (
-    <span
-      className={`relative ${dims.box} bg-white/95 dark:bg-slate-900/95 border border-slate-200/90 dark:border-slate-700/80 shadow-xs flex items-center justify-center shrink-0 circular-hover-pop overflow-hidden`}
+    <motion.span
+      initial={animateEntrance ? { opacity: 0, scale: 0.78, y: 6 } : false}
+      animate={
+        isLoading
+          ? { opacity: 1, scale: [1, 1.055, 1], y: 0 }
+          : { opacity: 1, scale: 1, y: 0 }
+      }
+      transition={
+        isLoading
+          ? { repeat: Infinity, duration: 1.6, ease: 'easeInOut' }
+          : { type: 'spring', stiffness: 420, damping: 26 }
+      }
+      whileHover={{ scale: 1.05 }}
+      whileTap={{ scale: 0.94 }}
+      className={`relative isolate ${dims} inline-flex items-center justify-center shrink-0 overflow-hidden shadow-sm ring-1 ring-blue-500/25 dark:ring-blue-400/25 select-none group ${className}`}
     >
-      <img
-        src="./assets/forma-logo.png"
-        alt="Forma Studio Logo"
-        referrerPolicy="no-referrer"
-        className={`relative ${dims.img} object-contain transition-transform duration-300 group-hover:scale-105 select-none`}
+      <svg
+        viewBox="0 0 48 48"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className="w-full h-full pointer-events-none"
+        aria-label="Forma Studio Logo"
+      >
+        <defs>
+          <linearGradient id={`fl-bg-${uid}`} x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#0F172A" />
+            <stop offset="52%" stopColor="#1E3A8A" />
+            <stop offset="100%" stopColor="#4338CA" />
+          </linearGradient>
+          <radialGradient
+            id={`fl-glow-${uid}`}
+            cx="0"
+            cy="0"
+            r="1"
+            gradientUnits="userSpaceOnUse"
+            gradientTransform="translate(15 12) rotate(48) scale(36)"
+          >
+            <stop offset="0%" stopColor="#60A5FA" stopOpacity="0.48" />
+            <stop offset="55%" stopColor="#4F46E5" stopOpacity="0.14" />
+            <stop offset="100%" stopColor="#0F172A" stopOpacity="0" />
+          </radialGradient>
+          <linearGradient id={`fl-rim-${uid}`} x1="6" y1="4" x2="42" y2="44" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.76" />
+            <stop offset="45%" stopColor="#93C5FD" stopOpacity="0.34" />
+            <stop offset="100%" stopColor="#818CF8" stopOpacity="0.54" />
+          </linearGradient>
+          <linearGradient id={`fl-top-${uid}`} x1="14" y1="12" x2="34" y2="36" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#FFFFFF" />
+            <stop offset="100%" stopColor="#DBEAFE" />
+          </linearGradient>
+          <linearGradient id={`fl-mid-${uid}`} x1="18" y1="22" x2="31" y2="29" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#93C5FD" />
+            <stop offset="100%" stopColor="#38BDF8" />
+          </linearGradient>
+          <linearGradient id={`fl-node-${uid}`} x1="27" y1="29" x2="34" y2="36" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#38BDF8" />
+            <stop offset="100%" stopColor="#10B981" />
+          </linearGradient>
+        </defs>
+
+        <rect x="1.5" y="1.5" width="45" height="45" rx="12.5" fill={`url(#fl-bg-${uid})`} />
+        <rect x="1.5" y="1.5" width="45" height="45" rx="12.5" fill={`url(#fl-glow-${uid})`} />
+        <motion.rect
+          x="1.5"
+          y="1.5"
+          width="45"
+          height="45"
+          rx="12.5"
+          stroke={`url(#fl-rim-${uid})`}
+          strokeWidth="1.4"
+          initial={animateEntrance ? { pathLength: 0, opacity: 0.4 } : false}
+          animate={{ pathLength: 1, opacity: 1 }}
+          transition={{ duration: 0.72, ease: [0.22, 1, 0.36, 1] }}
+        />
+
+        {/* Back Canvas Layer */}
+        <motion.path
+          d="M17.5 11.5H32.5C33.8807 11.5 35 12.6193 35 14V18.5L31.5 21.5H21.5V34.5C21.5 35.6046 20.6046 36.5 19.5 36.5H17.5V11.5Z"
+          fill="#93C5FD"
+          fillOpacity="0.18"
+          initial={animateEntrance ? { opacity: 0, x: -3 } : false}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.42, delay: animateEntrance ? 0.14 : 0 }}
+        />
+
+        {/* Primary Folded Architectural F Prism */}
+        <motion.path
+          d="M14 14.2C14 12.985 14.985 12 16.2 12H33.2C33.9 12 34.25 12.84 33.76 13.34L30.4 16.74C30.08 17.07 29.64 17.25 29.18 17.25H19.4V34.4C19.4 35.28 18.68 36 17.8 36H15.6C14.72 36 14 35.28 14 34.4V14.2Z"
+          fill={`url(#fl-top-${uid})`}
+          initial={animateEntrance ? { opacity: 0, y: 4 } : false}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ type: 'spring', stiffness: 380, damping: 28, delay: animateEntrance ? 0.18 : 0 }}
+        />
+
+        {/* Secondary Aperture Mid-Bar */}
+        <motion.path
+          d="M19.4 22.1H29.4C30.06 22.1 30.4 22.9 29.93 23.36L26.85 26.44C26.57 26.72 26.19 26.88 25.8 26.88H19.4V22.1Z"
+          fill={`url(#fl-mid-${uid})`}
+          initial={animateEntrance ? { opacity: 0, x: -5 } : false}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ type: 'spring', stiffness: 380, damping: 28, delay: animateEntrance ? 0.28 : 0 }}
+        />
+
+        {/* Precision Studio Accent Pivot */}
+        <motion.rect
+          x="27.2"
+          y="29.6"
+          width="6.2"
+          height="6.2"
+          rx="2.1"
+          fill={`url(#fl-node-${uid})`}
+          initial={animateEntrance ? { scale: 0.3, opacity: 0 } : false}
+          animate={
+            isLoading
+              ? { scale: [1, 1.18, 1], opacity: [0.9, 1, 0.9] }
+              : { scale: 1, opacity: 1 }
+          }
+          transition={
+            isLoading
+              ? { repeat: Infinity, duration: 1.4, ease: 'easeInOut' }
+              : { type: 'spring', stiffness: 460, damping: 22, delay: animateEntrance ? 0.34 : 0 }
+          }
+        />
+
+        <path
+          d="M12.5 5.4H35.5"
+          stroke="#FFFFFF"
+          strokeOpacity="0.32"
+          strokeWidth="1"
+          strokeLinecap="round"
+        />
+      </svg>
+
+      {/* Subtle Periodic Liquid Glass Sheen Sweep */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-white/25 to-transparent -translate-x-full animate-[shimmer-sweep_5.5s_ease-in-out_infinite] group-hover:animate-[shimmer-sweep_0.85s_ease-out]"
       />
-    </span>
+    </motion.span>
+  );
+};
+
+/**
+ * Part 2B: 3-Way Liquid Glass Magnifying Bubble Theme Switch (Light / Dark / System)
+ * Renders either locked in a fixed top-right position (never scrolls away) or inline/compact in Sidebar & Settings.
+ */
+export const LiquidThemeBubbleSwitch: React.FC<{
+  themeMode: ThemeMode;
+  onChangeThemeMode: (next: ThemeMode) => void;
+  variant?: 'fixed' | 'inline' | 'compact';
+  showLabels?: boolean;
+  layoutId?: string;
+  testIdPrefix?: string;
+  className?: string;
+}> = ({
+  themeMode,
+  onChangeThemeMode,
+  variant = 'fixed',
+  showLabels = false,
+  layoutId,
+  testIdPrefix = 'theme-bubble',
+  className = '',
+}) => {
+  const autoId = useId();
+  const resolvedLayoutId = layoutId || `liquid-theme-bubble-${autoId}`;
+
+  const modes: {
+    id: ThemeMode;
+    label: string;
+    title: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }[] = [
+    { id: 'light', label: 'Light', title: 'Daylight Light Theme', icon: Sun },
+    { id: 'dark', label: 'Dark', title: 'Obsidian Dark Theme', icon: Moon },
+    { id: 'system', label: 'System', title: 'Follow OS Appearance', icon: Monitor },
+  ];
+
+  const containerClass =
+    variant === 'fixed'
+      ? 'fixed right-3.5 sm:right-5 z-[95] inline-flex items-center gap-0.5 p-1 rounded-full glass-panel border border-slate-200/85 dark:border-slate-700/75 shadow-xl'
+      : variant === 'inline'
+      ? 'relative grid grid-cols-3 gap-1 p-1 rounded-full glass-well border border-slate-200/75 dark:border-slate-700/75 w-full'
+      : 'relative inline-flex items-center gap-0.5 p-1 rounded-full glass-well border border-slate-200/75 dark:border-slate-700/75';
+
+  return (
+    <div
+      role="group"
+      aria-label="Studio theme mode"
+      style={variant === 'fixed' ? { top: 'max(0.85rem, env(safe-area-inset-top))' } : undefined}
+      className={`${containerClass} ${className}`}
+      data-testid={`${testIdPrefix}-group`}
+    >
+      {modes.map((m) => {
+        const isActive = themeMode === m.id;
+        const IconComp = m.icon;
+        return (
+          <button
+            key={m.id}
+            type="button"
+            title={m.title}
+            aria-label={m.title}
+            aria-pressed={isActive}
+            data-testid={`${testIdPrefix}-${m.id}`}
+            onClick={() => onChangeThemeMode(m.id)}
+            className={`relative isolate ${
+              variant === 'inline'
+                ? 'py-1.5 px-2'
+                : variant === 'compact'
+                ? 'h-7 px-2'
+                : 'h-7.5 px-2.5'
+            } rounded-full flex items-center justify-center gap-1.5 text-[11px] font-semibold transition-colors z-10 cursor-pointer ${
+              isActive
+                ? 'text-blue-700 dark:text-blue-50 font-bold'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            {isActive && (
+              <motion.span
+                key={`${resolvedLayoutId}-${m.id}`}
+                layoutId={resolvedLayoutId}
+                initial={false}
+                animate={{ scaleX: [1, 1.15, 1], scaleY: [1, 0.9, 1] }}
+                transition={{
+                  layout: { type: 'spring', stiffness: 460, damping: 26, mass: 0.78 },
+                  scaleX: { duration: 0.32, ease: 'easeOut' },
+                  scaleY: { duration: 0.32, ease: 'easeOut' },
+                }}
+                className={`absolute ${
+                  variant === 'inline' ? '-inset-y-1 inset-x-0' : '-inset-y-1.5 -inset-x-0.5'
+                } rounded-full liquid-magnifying-bubble -z-10 pointer-events-none overflow-hidden`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-0.5 left-1.5 right-1.5 h-1.5 rounded-full bg-white/80 dark:bg-white/25 blur-[0.4px]"
+                />
+              </motion.span>
+            )}
+            <IconComp
+              className={`w-3.5 h-3.5 shrink-0 pointer-events-none transition-transform duration-200 ${
+                isActive ? 'scale-110' : ''
+              } ${
+                m.id === 'light'
+                  ? isActive
+                    ? 'text-amber-500 dark:text-amber-300'
+                    : ''
+                  : m.id === 'dark'
+                  ? isActive
+                    ? 'text-indigo-600 dark:text-blue-200'
+                    : ''
+                  : isActive
+                  ? 'text-blue-600 dark:text-sky-300'
+                  : ''
+              }`}
+            />
+            {showLabels && <span className="whitespace-nowrap pointer-events-none">{m.label}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+};
+
+export interface LiquidGlassDockTab<T extends string = string> {
+  id: T;
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  compactLabel?: string;
+  fullLabel?: string;
+  pillClass: string;
+  activeTextClass: string;
+}
+
+/**
+ * Part 2D: Bottom / Header Studio Navigation Dock
+ * Preserves existing Name Pill tap/active animation 100%, and adds Fast-Slide / Scrub
+ * "Glass Dock" Cosine Magnification Wave + Floating Liquid Glass Tooltip Label Pill.
+ */
+export const LiquidGlassDock = <T extends string>({
+  tabs,
+  activeId,
+  onSelect,
+  mode,
+  layoutId,
+}: {
+  tabs: readonly LiquidGlassDockTab<T>[];
+  activeId: T;
+  onSelect: (id: T) => void;
+  mode: 'mobile' | 'desktop';
+  layoutId: string;
+}) => {
+  const dockRef = useRef<HTMLDivElement>(null);
+  const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const touchStartXRef = useRef<number | null>(null);
+  const isScrubbingRef = useRef<boolean>(false);
+
+  const [waveState, setWaveState] = useState<{
+    pointerX: number;
+    hoveredId: T;
+    tooltipX: number;
+    dockWidth: number;
+  } | null>(null);
+
+  const computeWaveFromClientX = (clientX: number) => {
+    const dockEl = dockRef.current;
+    if (!dockEl) return null;
+    const dockRect = dockEl.getBoundingClientRect();
+    const relX = clientX - dockRect.left;
+
+    let closestId: T = activeId;
+    let minDist = Infinity;
+    let closestCenterX = relX;
+
+    tabs.forEach((tab) => {
+      const btn = itemRefs.current[tab.id];
+      if (!btn) return;
+      const r = btn.getBoundingClientRect();
+      const center = r.left - dockRect.left + r.width / 2;
+      const d = Math.abs(relX - center);
+      if (d < minDist) {
+        minDist = d;
+        closestId = tab.id;
+        closestCenterX = center;
+      }
+    });
+
+    const edgePad = mode === 'mobile' ? 66 : 64;
+    const clampedTooltipX = Math.max(edgePad, Math.min(dockRect.width - edgePad, closestCenterX));
+    return {
+      pointerX: relX,
+      hoveredId: closestId,
+      tooltipX: clampedTooltipX,
+      dockWidth: dockRect.width,
+    };
+  };
+
+  const getScrubMetrics = (tabId: T) => {
+    if (!waveState || !dockRef.current) return { scale: 1, liftY: 0 };
+    const btn = itemRefs.current[tabId];
+    if (!btn) return { scale: 1, liftY: 0 };
+    const dockRect = dockRef.current.getBoundingClientRect();
+    const btnRect = btn.getBoundingClientRect();
+    const center = btnRect.left - dockRect.left + btnRect.width / 2;
+    const dist = Math.abs(waveState.pointerX - center);
+    const radius = mode === 'mobile' ? 112 : 124;
+    if (dist >= radius) return { scale: 1, liftY: 0 };
+    const w = Math.pow(Math.cos((dist / radius) * (Math.PI / 2)), 2);
+    return {
+      scale: 1 + (mode === 'mobile' ? 0.3 : 0.14) * w,
+      liftY: (mode === 'mobile' ? -6 : -2.5) * w,
+    };
+  };
+
+  const hoveredTab = waveState ? tabs.find((t) => t.id === waveState.hoveredId) || null : null;
+
+  return (
+    <div
+      ref={dockRef}
+      onMouseMove={(e) => {
+        const next = computeWaveFromClientX(e.clientX);
+        if (next) setWaveState(next);
+      }}
+      onMouseLeave={() => setWaveState(null)}
+      onTouchStart={(e) => {
+        if (e.touches.length !== 1) return;
+        touchStartXRef.current = e.touches[0].clientX;
+        isScrubbingRef.current = false;
+      }}
+      onTouchMove={(e) => {
+        if (e.touches.length !== 1 || touchStartXRef.current === null) return;
+        const x = e.touches[0].clientX;
+        if (!isScrubbingRef.current && Math.abs(x - touchStartXRef.current) >= 8) {
+          isScrubbingRef.current = true;
+        }
+        if (isScrubbingRef.current) {
+          const next = computeWaveFromClientX(x);
+          if (next) setWaveState(next);
+        }
+      }}
+      onTouchEnd={() => {
+        if (isScrubbingRef.current && waveState?.hoveredId) {
+          onSelect(waveState.hoveredId);
+        }
+        touchStartXRef.current = null;
+        isScrubbingRef.current = false;
+        setWaveState(null);
+      }}
+      onTouchCancel={() => {
+        touchStartXRef.current = null;
+        isScrubbingRef.current = false;
+        setWaveState(null);
+      }}
+      className={
+        mode === 'mobile'
+          ? 'relative flex items-center justify-between gap-1'
+          : 'relative hidden md:flex items-center gap-0.5 lg:gap-1 p-1 rounded-full glass-well text-[11px] xl:text-xs font-semibold border border-slate-200/60 dark:border-slate-800/70'
+      }
+    >
+      {/* Floating Translucent Liquid Glass Hover / Scrub Pill Label */}
+      <AnimatePresence>
+        {hoveredTab && (
+          <motion.div
+            key={`dock-tip-${mode}`}
+            initial={{ opacity: 0, scale: 0.86, x: '-50%', y: mode === 'mobile' ? 6 : -6 }}
+            animate={{
+              opacity: 1,
+              scale: 1,
+              x: '-50%',
+              y: 0,
+              left: waveState?.tooltipX ?? 0,
+            }}
+            exit={{ opacity: 0, scale: 0.86, x: '-50%', y: mode === 'mobile' ? 5 : -5 }}
+            transition={{ type: 'spring', stiffness: 520, damping: 32 }}
+            className={`pointer-events-none absolute ${
+              mode === 'mobile' ? 'bottom-[calc(100%+10px)]' : 'top-[calc(100%+9px)]'
+            } z-50 px-3 py-1 rounded-full ${hoveredTab.pillClass} text-[11px] font-bold whitespace-nowrap shadow-lg`}
+          >
+            {hoveredTab.fullLabel || hoveredTab.label}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {tabs.map((tab) => {
+        const IconComp = tab.icon;
+        const isActive = activeId === tab.id;
+        const { scale, liftY } = getScrubMetrics(tab.id);
+
+        if (mode === 'mobile') {
+          return (
+            <motion.button
+              key={tab.id}
+              ref={(el) => {
+                itemRefs.current[tab.id] = el;
+              }}
+              layout
+              animate={{ scale, y: liftY }}
+              transition={{ type: 'spring', stiffness: 460, damping: 30, mass: 0.78 }}
+              type="button"
+              aria-label={tab.label}
+              aria-current={isActive ? 'page' : undefined}
+              onClick={() => onSelect(tab.id)}
+              className={`relative isolate h-10 rounded-full flex items-center justify-center text-xs transition-colors z-10 group shrink-0 origin-bottom ${
+                isActive
+                  ? `flex-[2.2] px-3 gap-1.5 ${tab.activeTextClass}`
+                  : 'flex-1 px-2 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              {isActive && (
+                <motion.span
+                  layoutId={layoutId}
+                  transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.82 }}
+                  className={`absolute inset-0 rounded-full -z-10 pointer-events-none ${tab.pillClass}`}
+                />
+              )}
+              <IconComp className="w-4 h-4 icon-spring shrink-0 pointer-events-none" />
+              {isActive && (
+                <motion.span
+                  initial={{ opacity: 0, width: 0 }}
+                  animate={{ opacity: 1, width: 'auto' }}
+                  transition={{ duration: 0.18 }}
+                  className="truncate leading-none whitespace-nowrap overflow-hidden pointer-events-none"
+                >
+                  {tab.label}
+                </motion.span>
+              )}
+            </motion.button>
+          );
+        }
+
+        return (
+          <motion.button
+            key={tab.id}
+            ref={(el) => {
+              itemRefs.current[tab.id] = el;
+            }}
+            animate={{ scale, y: liftY }}
+            transition={{ type: 'spring', stiffness: 480, damping: 30, mass: 0.78 }}
+            type="button"
+            onClick={() => onSelect(tab.id)}
+            className={`relative isolate px-2.5 xl:px-3 py-1.5 rounded-full transition-colors flex items-center gap-1 lg:gap-1.5 whitespace-nowrap shrink-0 z-10 group ${
+              isActive
+                ? tab.activeTextClass
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            {isActive && (
+              <motion.span
+                layoutId={layoutId}
+                transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.85 }}
+                className={`absolute inset-0 rounded-full -z-10 pointer-events-none ${tab.pillClass}`}
+              />
+            )}
+            <IconComp className="w-3.5 h-3.5 icon-spring shrink-0 pointer-events-none" />
+            <span className="xl:hidden pointer-events-none">{tab.label}</span>
+            <span className="hidden xl:inline 2xl:hidden pointer-events-none">
+              {tab.compactLabel || tab.label}
+            </span>
+            <span className="hidden 2xl:inline pointer-events-none">
+              {tab.fullLabel || tab.label}
+            </span>
+          </motion.button>
+        );
+      })}
+    </div>
   );
 };
 
@@ -871,47 +1376,18 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       : 'Daylight Pearl'}
                   </span>
                 </div>
-                <div className="p-2 glass-card rounded-2xl space-y-1.5">
-                  <div
-                    role="group"
-                    aria-label="Studio theme mode"
-                    className="relative grid grid-cols-3 gap-1 p-1 rounded-xl glass-well"
-                  >
-                    {(['light', 'dark', 'system'] as const).map((modeOption) => {
-                      const active = resolvedThemeMode === modeOption;
-                      const IconComp =
-                        modeOption === 'light' ? Sun : modeOption === 'dark' ? Moon : Monitor;
-                      const label =
-                        modeOption === 'light' ? 'Light' : modeOption === 'dark' ? 'Dark' : 'System';
-                      return (
-                        <button
-                          key={modeOption}
-                          type="button"
-                          onClick={() =>
-                            onChangeThemeMode ? onChangeThemeMode(modeOption) : onToggleTheme()
-                          }
-                          aria-pressed={active}
-                          data-testid={`settings-theme-${modeOption}`}
-                          className={`relative isolate py-1.5 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors z-10 ${
-                            active
-                              ? 'font-bold'
-                              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                          }`}
-                        >
-                          {active && (
-                            <motion.span
-                              layoutId="settings-theme-mode-pill"
-                              transition={{ type: 'spring', stiffness: 460, damping: 32 }}
-                              className="absolute inset-0 rounded-lg liquid-glass-pill-blue -z-10 pointer-events-none"
-                            />
-                          )}
-                          <IconComp className="w-3.5 h-3.5 icon-spring shrink-0" />
-                          <span>{label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 px-1.5">
+                <div className="p-2.5 glass-card rounded-2xl space-y-2">
+                  <LiquidThemeBubbleSwitch
+                    variant="inline"
+                    showLabels
+                    themeMode={resolvedThemeMode}
+                    onChangeThemeMode={(nextMode) =>
+                      onChangeThemeMode ? onChangeThemeMode(nextMode) : onToggleTheme()
+                    }
+                    testIdPrefix="settings-theme"
+                    layoutId="settings-theme-mode-pill"
+                  />
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 px-1">
                     Smoothly adapts contrast across Light, Dark, or OS appearance.
                   </p>
                 </div>

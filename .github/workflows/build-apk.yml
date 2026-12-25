@@ -1,10 +1,6 @@
 name: Build & Publish Forma Studio Android APK (TWA)
 
 on:
-  workflow_run:
-    workflows: ["Deploy Forma Studio to GitHub Pages"]
-    types: [completed]
-    branches: ["main"]
   push:
     branches: ["main"]
     paths:
@@ -12,6 +8,7 @@ on:
       - "public/manifest.webmanifest"
       - "public/.well-known/assetlinks.json"
       - "public/icons/**"
+      - "public/favicon.svg"
       - "src/**"
       - "index.html"
       - ".github/workflows/build-apk.yml"
@@ -26,16 +23,15 @@ concurrency:
 
 jobs:
   build-twa-apk:
-    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Setup JDK 17
         uses: actions/setup-java@v4
@@ -43,13 +39,31 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install Android Build Tools & Platform
         run: |
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          mkdir -p "$SDK_ROOT"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+
+          SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -type f -name "sdkmanager" 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -z "$SDKMANAGER" ]; then
+            echo "Android cmdline-tools not found under $SDK_ROOT; downloading latest commandlinetools..."
+            mkdir -p "$SDK_ROOT/cmdline-tools"
+            curl -sSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o /tmp/cmdline-tools.zip
+            unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-unpack
+            rm -rf "$SDK_ROOT/cmdline-tools/latest"
+            mv /tmp/cmdline-unpack/cmdline-tools "$SDK_ROOT/cmdline-tools/latest"
+            rm -rf /tmp/cmdline-unpack /tmp/cmdline-tools.zip
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          fi
+
+          echo "Using sdkmanager: $SDKMANAGER"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Install Bubblewrap CLI
         run: npm install -g @bubblewrap/cli
@@ -70,10 +84,11 @@ jobs:
             STORE_PASS="${{ secrets.ANDROID_KEYSTORE_PASSWORD }}"
             KEY_PASS="${{ secrets.ANDROID_KEY_PASSWORD }}"
           else
-            echo "Using deterministic CI release keystore (set ANDROID_KEYSTORE_BASE64 secret for your private release key)."
+            echo "Using generated CI release keystore (set ANDROID_KEYSTORE_BASE64 secret for your private Play Store key)."
             KEY_ALIAS="forma-studio"
             STORE_PASS="formastudio_ci_keystore"
             KEY_PASS="formastudio_ci_keystore"
+            rm -f android-twa/android.keystore
             keytool -genkeypair -noprompt \
               -dname "CN=Forma Studio, OU=Mobile, O=Forma Studio, L=Remote, ST=CA, C=US" \
               -alias "$KEY_ALIAS" \
@@ -97,15 +112,17 @@ jobs:
       - name: Generate & Build True TWA Android Project
         working-directory: android-twa
         run: |
-          # Ensure icon URLs resolve reliably even if GitHub Pages first deploy is still propagating
-          LIVE_ICON_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "https://tirthtpatel142.github.io/Forma-studio/icons/icon-512.png" || echo "000")
-          export LIVE_ICON_STATUS
-          if [ "$LIVE_ICON_STATUS" != "200" ]; then
-            echo "Live GitHub Pages icons returned HTTP $LIVE_ICON_STATUS; serving local public/ on port 4173 during bubblewrap update while keeping live TWA host/startUrl."
-            python3 -m http.server 4173 --directory ../public > /tmp/local_icons.log 2>&1 &
-            LOCAL_SERVER_PID=$!
-            sleep 1
-          fi
+          # Serve local ../public icons & manifest so Bubblewrap embeds exact icons from this commit deterministically
+          python3 -m http.server 4173 --directory ../public > /tmp/local_icons.log 2>&1 &
+          LOCAL_SERVER_PID=$!
+          trap 'kill "$LOCAL_SERVER_PID" >/dev/null 2>&1 || true' EXIT
+
+          for i in $(seq 1 20); do
+            if curl -sf "http://127.0.0.1:4173/icons/icon-512.png" > /dev/null; then
+              break
+            fi
+            sleep 0.25
+          done
 
           node -e "
             const fs = require('fs');
@@ -117,21 +134,21 @@ jobs:
             m.signingKey = { path: './android.keystore', alias: process.env.TWA_KEY_ALIAS };
             const runNumber = Number(process.env.GITHUB_RUN_NUMBER || '1');
             m.appVersionCode = Math.max(4, runNumber + 3);
-            m.appVersionName = '3.1.' + runNumber;
-            if (process.env.LIVE_ICON_STATUS !== '200') {
-              m.iconUrl = 'http://127.0.0.1:4173/icons/icon-512.png';
-              m.maskableIconUrl = 'http://127.0.0.1:4173/icons/icon-maskable-512.png';
-              m.monochromeIconUrl = 'http://127.0.0.1:4173/icons/icon-512.png';
-              m.webManifestUrl = 'http://127.0.0.1:4173/manifest.webmanifest';
+            m.appVersionName = '3.2.' + runNumber;
+            m.iconUrl = 'http://127.0.0.1:4173/icons/icon-512.png';
+            m.maskableIconUrl = 'http://127.0.0.1:4173/icons/icon-maskable-512.png';
+            m.monochromeIconUrl = 'http://127.0.0.1:4173/icons/icon-512.png';
+            m.webManifestUrl = 'http://127.0.0.1:4173/manifest.webmanifest';
+            if (Array.isArray(m.shortcuts)) {
+              m.shortcuts = m.shortcuts.map((s) => ({
+                ...s,
+                chosenIconUrl: 'http://127.0.0.1:4173/icons/icon-192.png',
+              }));
             }
             fs.writeFileSync('twa-manifest.json', JSON.stringify(m, null, 2));
           "
 
-          yes | bubblewrap update --skipVersionUpgrade
-          if [ -n "${LOCAL_SERVER_PID:-}" ]; then
-            kill "$LOCAL_SERVER_PID" || true
-          fi
-
+          yes | bubblewrap update --manifest="./twa-manifest.json" --skipVersionUpgrade
           yes | bubblewrap build \
             --skipPwaValidation \
             --signingKeyPath="./android.keystore" \
@@ -142,11 +159,12 @@ jobs:
       - name: Package Release APK (forma-studio.apk)
         run: |
           mkdir -p apk-dist
-          SIGNED_APK=$(find android-twa -maxdepth 2 -name "*signed*.apk" | head -n 1)
+          SIGNED_APK=$(find android-twa -type f -name "*signed*.apk" | head -n 1 || true)
           if [ -z "$SIGNED_APK" ]; then
-            SIGNED_APK=$(find android-twa -maxdepth 3 -name "*.apk" | head -n 1)
+            SIGNED_APK=$(find android-twa -type f -name "*.apk" | head -n 1 || true)
           fi
-          test -f "$SIGNED_APK"
+          echo "Packaged APK source: $SIGNED_APK"
+          test -s "$SIGNED_APK"
           cp "$SIGNED_APK" apk-dist/forma-studio.apk
           ls -lh apk-dist/forma-studio.apk
 
@@ -161,6 +179,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
+          target_commitish: ${{ github.sha }}
           name: Forma Studio Android APK (Auto-Updated True TWA)
           body: |
             Always up-to-date **True Trusted Web Activity (TWA)** Android APK for **Forma Studio**.
@@ -173,5 +192,6 @@ jobs:
             ```
           files: apk-dist/forma-studio.apk
           make_latest: true
+          fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

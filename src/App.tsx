@@ -64,14 +64,18 @@ import {
   FlipHorizontal,
   Crop,
   Check,
+  ChevronDown,
 } from 'lucide-react';
 import {
-  AnimatedOrbitalLogo,
+  FormaLogo,
   AnimatedCircularIcon,
   AnimatedSelfDrawCheckmark,
   MorphActionButton,
   LiquidSwitchPill,
   LiquidOptionPillGroup,
+  LiquidThemeBubbleSwitch,
+  LiquidGlassDock,
+  type LiquidGlassDockTab,
   SettingsDrawer,
   UserAvatarBadge,
   AnimatedProcessingMeter,
@@ -323,7 +327,20 @@ function FormaStudioWorkspace() {
   const [paramHistoryByToolId, setParamHistoryByToolId] = useState<
     Record<string, { past: Record<string, any>[]; future: Record<string, any>[] }>
   >({});
-  const [themeMode, setThemeMode] = useState<ThemeMode>('dark');
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
+    if (typeof window === 'undefined') return 'dark';
+    try {
+      const stored = window.localStorage?.getItem('forma_studio_theme_mode_v1');
+      if (stored === 'light' || stored === 'dark' || stored === 'system') return stored;
+    } catch {
+      // ignore storage failure
+    }
+    return 'dark';
+  });
+  const [sidebarMainGroupOpen, setSidebarMainGroupOpen] = useState<boolean>(false);
+  const [sidebarCatsGroupOpen, setSidebarCatsGroupOpen] = useState<boolean>(true);
+  const [justEnteredStudio, setJustEnteredStudio] = useState<boolean>(false);
+  const sawUnauthenticatedGateRef = useRef<boolean>(false);
   const [osPrefersDark, setOsPrefersDark] = useState<boolean>(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
       ? window.matchMedia('(prefers-color-scheme: dark)').matches
@@ -332,6 +349,21 @@ function FormaStudioWorkspace() {
   const isDark = themeMode === 'dark' || (themeMode === 'system' && osPrefersDark);
   const [isSearchOpen, setIsSearchOpen] = useState<boolean>(false);
   const [isMobileToolDrawerOpen, setIsMobileToolDrawerOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!authLoading && !user && !isGuest) {
+      sawUnauthenticatedGateRef.current = true;
+    }
+  }, [authLoading, user, isGuest]);
+
+  useEffect(() => {
+    if (user && sawUnauthenticatedGateRef.current) {
+      sawUnauthenticatedGateRef.current = false;
+      setJustEnteredStudio(true);
+      const t = window.setTimeout(() => setJustEnteredStudio(false), 450);
+      return () => window.clearTimeout(t);
+    }
+  }, [user]);
 
   const requireAuthForAction = (actionLabel = 'complete this action'): boolean => {
     if (user && !isGuest) return true;
@@ -842,6 +874,11 @@ function FormaStudioWorkspace() {
 
   const handleChangeThemeMode = (nextMode: ThemeMode) => {
     setThemeMode(nextMode);
+    try {
+      window.localStorage?.setItem('forma_studio_theme_mode_v1', nextMode);
+    } catch {
+      // ignore storage errors
+    }
     pushToast(
       `Studio Theme: ${
         nextMode === 'system' ? 'Following OS Appearance' : nextMode === 'dark' ? 'Obsidian Dark' : 'Daylight Pearl'
@@ -2991,13 +3028,360 @@ function FormaStudioWorkspace() {
     </>
   );
 
+  const studioDockTabs: readonly LiquidGlassDockTab<ActiveSection>[] = [
+    {
+      id: 'pdf',
+      icon: FileText,
+      label: 'PDF',
+      compactLabel: `PDF (${PDF_TOOLS.length})`,
+      fullLabel: `PDF Studio (${PDF_TOOLS.length})`,
+      pillClass: 'liquid-glass-pill-blue',
+      activeTextClass: 'text-blue-700 dark:text-blue-50 font-bold',
+    },
+    {
+      id: 'image',
+      icon: ImageIcon,
+      label: 'Image',
+      compactLabel: `Image (${IMAGE_TOOLS.length})`,
+      fullLabel: `Image Studio (${IMAGE_TOOLS.length})`,
+      pillClass: 'liquid-glass-pill-indigo',
+      activeTextClass: 'text-indigo-700 dark:text-indigo-50 font-bold',
+    },
+    {
+      id: 'extra',
+      icon: Calculator,
+      label: 'Calc',
+      compactLabel: `Calc (${EXTRA_TOOLS.length})`,
+      fullLabel: `Calculator & Converter (${EXTRA_TOOLS.length})`,
+      pillClass: 'liquid-glass-pill-emerald',
+      activeTextClass: 'text-emerald-700 dark:text-emerald-50 font-bold',
+    },
+    {
+      id: 'pipelines',
+      icon: Layers,
+      label: 'Flows',
+      compactLabel: 'Pipelines',
+      fullLabel: 'Pipelines (#57)',
+      pillClass: 'liquid-glass-pill-blue',
+      activeTextClass: 'text-blue-700 dark:text-blue-50 font-bold',
+    },
+    {
+      id: 'system',
+      icon: Activity,
+      label: 'Logs',
+      compactLabel: 'History',
+      fullLabel: 'History & Logs',
+      pillClass: 'liquid-glass-pill-blue',
+      activeTextClass: 'text-blue-700 dark:text-blue-50 font-bold',
+    },
+  ];
+
+  const activeCategoryMeta = activeStudioCategories.find((c) => c.id === selectedCategoryId) || null;
+
+  const renderLiquidSidebarBody = (isMobileDrawer: boolean) => (
+    <div className="flex flex-col h-full min-h-0">
+      {/* Top Brand Bar & Search Trigger */}
+      <div className="px-3 py-2.5 border-b border-slate-200/75 dark:border-slate-800/80 space-y-2.5 shrink-0">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <FormaLogo size="sm" />
+            <div className="min-w-0">
+              <div className="text-xs font-extrabold tracking-tight text-slate-900 dark:text-white font-display truncate">
+                Forma Studio
+              </div>
+              <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                {activeSection === 'extra'
+                  ? `Calc (${EXTRA_TOOLS.length})`
+                  : `${activeSection.toUpperCase()} (${activeStudioTools.length})`}
+              </div>
+            </div>
+          </div>
+          {isMobileDrawer ? (
+            <button
+              type="button"
+              onClick={() => setIsMobileToolDrawerOpen(false)}
+              aria-label="Close tool drawer"
+              className="w-7 h-7 rounded-full glass-well text-slate-500 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white flex items-center justify-center shrink-0 transition-colors tactile-press"
+            >
+              <X className="w-3.5 h-3.5 icon-spring" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setIsSidebarCollapsed(true)}
+              aria-label="Collapse sidebar to icon rail"
+              title="Collapse sidebar"
+              data-testid="sidebar-collapse-toggle"
+              className="w-7 h-7 rounded-full glass-well text-slate-500 hover:text-blue-600 dark:text-slate-300 dark:hover:text-blue-400 flex items-center justify-center shrink-0 transition-colors tactile-press"
+            >
+              <ChevronLeft className="w-3.5 h-3.5 icon-spring" />
+            </button>
+          )}
+        </div>
+
+        {/* Quick Command Trigger & Filter Input */}
+        <div className="flex items-center gap-1.5">
+          <div className="relative flex-1 liquid-input-shell glass-well rounded-xl flex items-center">
+            <Search className="w-3.5 h-3.5 text-slate-400 ml-2.5 shrink-0" />
+            <input
+              type="text"
+              value={sidebarQuery}
+              onChange={(e) => setSidebarQuery(e.target.value)}
+              placeholder={`Filter ${activeStudioTools.length} tools...`}
+              aria-label="Filter tools in sidebar"
+              className="w-full bg-transparent px-2 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (isMobileDrawer) setIsMobileToolDrawerOpen(false);
+              setIsSearchOpen(true);
+            }}
+            title="Open Command Palette (Cmd+K)"
+            aria-label="Open Command Palette"
+            className="px-2 py-1.5 glass-well hover:border-blue-500/60 rounded-xl text-[10px] font-mono font-semibold text-slate-500 dark:text-slate-300 shrink-0 transition-colors"
+          >
+            ⌘K
+          </button>
+        </div>
+
+        {/* Main Studio Collapsible Accordion Group */}
+        <div className="space-y-1">
+          <button
+            type="button"
+            onClick={() => setSidebarMainGroupOpen((o) => !o)}
+            aria-expanded={sidebarMainGroupOpen}
+            className="w-full flex items-center justify-between px-1 py-0.5 text-[10px] font-mono uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition-colors"
+          >
+            <span>Main Studios</span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                sidebarMainGroupOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+          <AnimatePresence initial={false}>
+            {sidebarMainGroupOpen && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                className="overflow-hidden"
+              >
+                <div className="ml-2 pl-2 border-l border-slate-200/80 dark:border-slate-700/75 space-y-0.5 py-0.5">
+                  {studioDockTabs.map((tab, idx) => {
+                    const TabIcon = tab.icon;
+                    const isSecActive = activeSection === tab.id;
+                    return (
+                      <motion.button
+                        key={`sb-sec-${tab.id}`}
+                        initial={{ opacity: 0, x: -6 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: idx * 0.025, duration: 0.16 }}
+                        type="button"
+                        onClick={() => {
+                          handleStudioSwitch(tab.id);
+                          if (isMobileDrawer && (tab.id === 'pipelines' || tab.id === 'system')) {
+                            setIsMobileToolDrawerOpen(false);
+                          }
+                        }}
+                        className={`relative isolate w-full px-2.5 py-1.5 rounded-xl text-[11px] font-semibold flex items-center justify-between gap-2 transition-colors z-10 ${
+                          isSecActive
+                            ? tab.activeTextClass
+                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        {isSecActive && (
+                          <motion.span
+                            layoutId={
+                              isMobileDrawer ? 'drawer-studio-pill' : 'sidebar-studio-pill'
+                            }
+                            transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+                            className={`absolute inset-0 rounded-xl -z-10 pointer-events-none ${tab.pillClass}`}
+                          />
+                        )}
+                        <span className="flex items-center gap-2 min-w-0">
+                          <TabIcon className="w-3.5 h-3.5 shrink-0 icon-spring" />
+                          <span className="truncate">{tab.compactLabel || tab.label}</span>
+                        </span>
+                      </motion.button>
+                    );
+                  })}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+
+        {/* Category Accordion + Horizontal Slide Sub-Panel */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-1">
+            <button
+              type="button"
+              onClick={() => setSidebarCatsGroupOpen((o) => !o)}
+              aria-expanded={sidebarCatsGroupOpen}
+              className="flex items-center gap-1.5 px-1 py-0.5 text-[10px] font-mono uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition-colors"
+            >
+              <span>Categories</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                  sidebarCatsGroupOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+            <select
+              aria-label="Select tool category"
+              value={selectedCategoryId}
+              onChange={(e) => setSelectedCategoryId(e.target.value)}
+              className="max-w-[140px] glass-well rounded-lg px-2 py-0.5 text-[10px] font-medium text-slate-700 dark:text-slate-200 focus:outline-none truncate"
+            >
+              <option value="all">All ({activeStudioTools.length})</option>
+              {activeStudioCategories.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  0{cat.index}. {cat.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <AnimatePresence mode="wait" initial={false}>
+            {selectedCategoryId !== 'all' ? (
+              <motion.div
+                key={`subpanel-${selectedCategoryId}`}
+                initial={{ opacity: 0, x: 18, filter: 'blur(3px)' }}
+                animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
+                exit={{ opacity: 0, x: -16, filter: 'blur(3px)' }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                className="flex items-center justify-between gap-1.5 px-1.5 py-1 rounded-xl glass-well border border-blue-500/20"
+              >
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategoryId('all')}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full liquid-glass-pill-blue text-[10px] font-bold shrink-0 tactile-press"
+                >
+                  <ChevronLeft className="w-3 h-3" />
+                  <span>Back</span>
+                </button>
+                <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-100 truncate">
+                  {activeCategoryMeta?.name || 'Category'}
+                </span>
+              </motion.div>
+            ) : (
+              sidebarCatsGroupOpen && (
+                <motion.div
+                  key="cats-list-overview"
+                  initial={{ opacity: 0, x: -14, filter: 'blur(3px)' }}
+                  animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
+                  exit={{ opacity: 0, x: 14, filter: 'blur(3px)' }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                  className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5"
+                >
+                  {activeStudioCategories.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setSelectedCategoryId(cat.id)}
+                      className="px-2 py-0.5 rounded-full glass-well hover:border-blue-500/60 text-[10px] font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0 flex items-center gap-1 transition-colors"
+                    >
+                      <span>{cat.name}</span>
+                      <ChevronRight className="w-2.5 h-2.5 opacity-60" />
+                    </button>
+                  ))}
+                </motion.div>
+              )
+            )}
+          </AnimatePresence>
+        </div>
+
+        {(pinnedToolIds.length > 0 || recentToolIds.length > 0) && (
+          <div className="pt-0.5 space-y-1">
+            <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400 flex items-center justify-between">
+              <span>Quick Access</span>
+              <span>
+                {pinnedToolIds.length > 0
+                  ? `${pinnedToolIds.length} pinned`
+                  : `${recentToolIds.length} recent`}
+              </span>
+            </div>
+            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5">
+              {[...pinnedToolIds, ...recentToolIds.filter((id) => !pinnedToolIds.includes(id))]
+                .slice(0, 6)
+                .map((qId) => {
+                  const found = [...PDF_TOOLS, ...IMAGE_TOOLS, ...EXTRA_TOOLS].find(
+                    (t) => t.id === qId
+                  );
+                  if (!found) return null;
+                  const isPin = pinnedToolIds.includes(found.id);
+                  return (
+                    <button
+                      key={found.id}
+                      type="button"
+                      onClick={() => handleSelectTool(found)}
+                      className={`px-2 py-0.5 text-[10px] font-mono rounded-full border whitespace-nowrap shrink-0 flex items-center gap-1 transition-all ${
+                        activeTool.id === found.id
+                          ? 'liquid-glass-pill-blue font-bold border-transparent'
+                          : 'glass-well text-slate-600 dark:text-slate-300 hover:border-blue-500'
+                      }`}
+                    >
+                      {isPin && <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />}
+                      <span>#{found.number}</span>
+                    </button>
+                  );
+                })}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Scrollable Tool List */}
+      <div className="flex-1 overflow-y-auto py-1">
+        {renderToolListItems()}
+      </div>
+
+      {/* Synced 3-Way Liquid Theme Bubble & Clean Anchored User Profile Footer */}
+      <div className="p-2.5 border-t border-slate-200/75 dark:border-slate-800/80 space-y-2 shrink-0 bg-slate-50/40 dark:bg-slate-950/30">
+        <LiquidThemeBubbleSwitch
+          variant="inline"
+          showLabels
+          themeMode={themeMode}
+          onChangeThemeMode={handleChangeThemeMode}
+          layoutId={isMobileDrawer ? 'drawer-theme-bubble' : 'sidebar-theme-bubble'}
+          testIdPrefix={isMobileDrawer ? 'drawer-theme' : 'sidebar-theme'}
+        />
+        <button
+          type="button"
+          onClick={() => {
+            if (isMobileDrawer) setIsMobileToolDrawerOpen(false);
+            setIsSettingsOpen(true);
+          }}
+          className="w-full p-2 rounded-xl glass-well hover:border-blue-500/50 flex items-center justify-between gap-2 text-left transition-all group"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <UserAvatarBadge user={user} isGuest={isGuest} size="sm" />
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold text-slate-900 dark:text-white truncate">
+                {isGuest ? 'Guest Preview' : user?.displayName || 'Studio User'}
+              </div>
+              <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                {isGuest ? 'Preview-Only Session' : user?.email}
+              </div>
+            </div>
+          </div>
+          <Settings className="w-3.5 h-3.5 text-slate-400 group-hover:text-blue-500 icon-gear-spin shrink-0" />
+        </button>
+      </div>
+    </div>
+  );
+
   // Mandatory Full-Screen Login Gate when user === null and not in Guest Mode
   if (authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center relative text-slate-900 dark:text-slate-100">
         <div className="studio-backdrop" />
         <div className="glass-card rounded-2xl px-8 py-7 flex flex-col items-center gap-3.5">
-          <AnimatedOrbitalLogo size="lg" />
+          <FormaLogo size="lg" isLoading animateEntrance />
           <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
             Initializing Forma Studio Security Gate...
           </div>
@@ -3011,9 +3395,34 @@ function FormaStudioWorkspace() {
       <AuthModal
         mode="fullscreen-gate"
         isDark={isDark}
+        themeMode={themeMode}
+        onChangeThemeMode={handleChangeThemeMode}
         onToggleTheme={handleCycleThemeMode}
         onSuccessToast={(msg) => pushToast(msg, 'success')}
       />
+    );
+  }
+
+  if (justEnteredStudio && user) {
+    return (
+      <div className="min-h-screen flex items-center justify-center relative text-slate-900 dark:text-slate-100 p-4">
+        <div className="studio-backdrop" />
+        <motion.div
+          initial={{ opacity: 0, scale: 0.92 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+          className="glass-card glass-specular rounded-3xl px-8 py-7 flex flex-col items-center gap-3 text-center max-w-xs w-full shadow-2xl"
+        >
+          <FormaLogo size="lg" />
+          <AnimatedSelfDrawCheckmark size={38} />
+          <div className="text-base font-bold text-emerald-600 dark:text-emerald-400 font-display">
+            You are in
+          </div>
+          <div className="text-xs text-slate-500 dark:text-slate-400">
+            Welcome to Forma Studio, {user.displayName || user.email}
+          </div>
+        </motion.div>
+      </div>
     );
   }
 
@@ -3056,7 +3465,7 @@ function FormaStudioWorkspace() {
       {/* Floating Unified Top Navigation Bar */}
       <header className="mx-2 sm:mx-3 mt-2 sm:mt-2.5 px-2.5 sm:px-3.5 lg:px-4 py-1.5 rounded-2xl glass-panel border sticky top-2 z-30">
         <div className="flex items-center justify-between gap-1.5 sm:gap-2">
-          {/* Left: Mobile Drawer Trigger + Animated Circular Orbital Logo */}
+          {/* Left: Mobile Drawer Trigger + Brand-New Animated Forma Studio Logo */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0">
             {(activeSection === 'pdf' ||
               activeSection === 'image' ||
@@ -3078,93 +3487,21 @@ function FormaStudioWorkspace() {
               }}
               className="flex items-center gap-2 text-sm xl:text-base font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0 font-display group"
             >
-              <AnimatedOrbitalLogo size="sm" />
+              <FormaLogo size="sm" />
               <span className="md:hidden lg:inline">Forma Studio</span>
               <span className="hidden md:inline lg:hidden">Forma</span>
             </a>
           </div>
 
-          {/* Center (Tablet & Desktop >= 768px): Unified 5-Tab Studio Switcher with Liquid Glass Pill */}
-          <nav
-            aria-label="Primary studio navigation"
-            className="hidden md:flex items-center gap-0.5 lg:gap-1 p-1 rounded-full glass-well text-[11px] xl:text-xs font-semibold border border-slate-200/60 dark:border-slate-800/70"
-          >
-            {(
-              [
-                {
-                  id: 'pdf' as const,
-                  icon: FileText,
-                  shortLabel: 'PDF',
-                  compactLabel: `PDF (${PDF_TOOLS.length})`,
-                  fullLabel: `PDF Studio (${PDF_TOOLS.length})`,
-                  pillClass: 'liquid-glass-pill-blue',
-                  activeTextClass: 'text-blue-700 dark:text-blue-50 font-bold',
-                },
-                {
-                  id: 'image' as const,
-                  icon: ImageIcon,
-                  shortLabel: 'Image',
-                  compactLabel: `Image (${IMAGE_TOOLS.length})`,
-                  fullLabel: `Image Studio (${IMAGE_TOOLS.length})`,
-                  pillClass: 'liquid-glass-pill-indigo',
-                  activeTextClass: 'text-indigo-700 dark:text-indigo-50 font-bold',
-                },
-                {
-                  id: 'extra' as const,
-                  icon: Calculator,
-                  shortLabel: 'Calc',
-                  compactLabel: `Calc (${EXTRA_TOOLS.length})`,
-                  fullLabel: `Calculator & Converter (${EXTRA_TOOLS.length})`,
-                  pillClass: 'liquid-glass-pill-emerald',
-                  activeTextClass: 'text-emerald-700 dark:text-emerald-50 font-bold',
-                },
-                {
-                  id: 'pipelines' as const,
-                  icon: Layers,
-                  shortLabel: 'Flows',
-                  compactLabel: 'Pipelines',
-                  fullLabel: 'Pipelines (#57)',
-                  pillClass: 'liquid-glass-pill-blue',
-                  activeTextClass: 'text-blue-700 dark:text-blue-50 font-bold',
-                },
-                {
-                  id: 'system' as const,
-                  icon: Activity,
-                  shortLabel: 'Logs',
-                  compactLabel: 'History',
-                  fullLabel: 'History & Logs',
-                  pillClass: 'liquid-glass-pill-blue',
-                  activeTextClass: 'text-blue-700 dark:text-blue-50 font-bold',
-                },
-              ] as const
-            ).map((tab) => {
-              const IconComp = tab.icon;
-              const isActive = activeSection === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => handleStudioSwitch(tab.id)}
-                  className={`relative isolate px-2.5 xl:px-3 py-1.5 rounded-full transition-colors flex items-center gap-1 lg:gap-1.5 whitespace-nowrap shrink-0 z-10 group ${
-                    isActive
-                      ? tab.activeTextClass
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  {isActive && (
-                    <motion.span
-                      layoutId="studio-nav-pill"
-                      transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.85 }}
-                      className={`absolute inset-0 rounded-full -z-10 pointer-events-none ${tab.pillClass}`}
-                    />
-                  )}
-                  <IconComp className="w-3.5 h-3.5 icon-spring shrink-0" />
-                  <span className="xl:hidden">{tab.shortLabel}</span>
-                  <span className="hidden xl:inline 2xl:hidden">{tab.compactLabel}</span>
-                  <span className="hidden 2xl:inline">{tab.fullLabel}</span>
-                </button>
-              );
-            })}
+          {/* Center (Tablet & Desktop >= 768px): Liquid Glass Name Pill + Fast-Glide Magnification Dock */}
+          <nav aria-label="Primary studio navigation">
+            <LiquidGlassDock
+              tabs={studioDockTabs}
+              activeId={activeSection}
+              onSelect={handleStudioSwitch}
+              mode="desktop"
+              layoutId="studio-nav-pill"
+            />
           </nav>
 
           {/* Right: View Switcher, Alerts, Theme, Quick Search, Settings & User/Guest */}
@@ -3490,93 +3827,21 @@ function FormaStudioWorkspace() {
         </div>
       </header>
 
-      {/* Mobile Anchored Floating "04 — Name Pill" Liquid Glass Bottom Navigation Dock (< 768px) */}
+      {/* Mobile Anchored Floating "04 — Name Pill" + Fast-Slide "Glass Dock" Magnification Wave (< 768px) */}
       <nav
         aria-label="Mobile studio navigation dock"
         className="md:hidden fixed bottom-2.5 inset-x-2.5 z-30 glass-panel border border-slate-200/75 dark:border-slate-800/80 rounded-full p-1.5 shadow-2xl"
       >
-        <div className="flex items-center justify-between gap-1">
-          {(
-            [
-              {
-                id: 'pdf' as const,
-                icon: FileText,
-                label: 'PDF',
-                pillClass: 'liquid-glass-pill-blue',
-                activeTextClass: 'text-blue-700 dark:text-blue-50 font-bold',
-              },
-              {
-                id: 'image' as const,
-                icon: ImageIcon,
-                label: 'Image',
-                pillClass: 'liquid-glass-pill-indigo',
-                activeTextClass: 'text-indigo-700 dark:text-indigo-50 font-bold',
-              },
-              {
-                id: 'extra' as const,
-                icon: Calculator,
-                label: 'Calc',
-                pillClass: 'liquid-glass-pill-emerald',
-                activeTextClass: 'text-emerald-700 dark:text-emerald-50 font-bold',
-              },
-              {
-                id: 'pipelines' as const,
-                icon: Layers,
-                label: 'Flows',
-                pillClass: 'liquid-glass-pill-blue',
-                activeTextClass: 'text-blue-700 dark:text-blue-50 font-bold',
-              },
-              {
-                id: 'system' as const,
-                icon: Activity,
-                label: 'Logs',
-                pillClass: 'liquid-glass-pill-blue',
-                activeTextClass: 'text-blue-700 dark:text-blue-50 font-bold',
-              },
-            ] as const
-          ).map((tab) => {
-            const IconComp = tab.icon;
-            const isActive = activeSection === tab.id;
-            return (
-              <motion.button
-                key={tab.id}
-                layout
-                transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.8 }}
-                type="button"
-                aria-label={tab.label}
-                aria-current={isActive ? 'page' : undefined}
-                onClick={() => handleStudioSwitch(tab.id)}
-                className={`relative isolate h-10 rounded-full flex items-center justify-center text-xs transition-colors z-10 group shrink-0 ${
-                  isActive
-                    ? `flex-[2.2] px-3 gap-1.5 ${tab.activeTextClass}`
-                    : 'flex-1 px-2 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                {isActive && (
-                  <motion.span
-                    layoutId="mobile-dock-pill"
-                    transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.82 }}
-                    className={`absolute inset-0 rounded-full -z-10 pointer-events-none ${tab.pillClass}`}
-                  />
-                )}
-                <IconComp className="w-4 h-4 icon-spring shrink-0 pointer-events-none" />
-                {isActive && (
-                  <motion.span
-                    initial={{ opacity: 0, width: 0 }}
-                    animate={{ opacity: 1, width: 'auto' }}
-                    transition={{ duration: 0.18 }}
-                    className="truncate leading-none whitespace-nowrap overflow-hidden pointer-events-none"
-                  >
-                    {tab.label}
-                  </motion.span>
-                )}
-              </motion.button>
-            );
-          })}
-        </div>
+        <LiquidGlassDock
+          tabs={studioDockTabs}
+          activeId={activeSection}
+          onSelect={handleStudioSwitch}
+          mode="mobile"
+          layoutId="mobile-dock-pill"
+        />
       </nav>
 
-      {/* Mobile Smooth Sliding Tool Drawer (< 768px) */}
+      {/* Mobile Smooth Sliding Liquid Glass Tool Drawer (< 768px) */}
       <AnimatePresence>
         {isMobileToolDrawerOpen &&
           (activeSection === 'pdf' ||
@@ -3601,75 +3866,9 @@ function FormaStudioWorkspace() {
                 animate={{ x: 0 }}
                 exit={{ x: '-100%' }}
                 transition={{ type: 'spring', stiffness: 380, damping: 36 }}
-                className="relative z-10 w-80 max-w-[85vw] h-full glass-panel border-r flex flex-col shadow-2xl"
+                className="relative z-10 w-80 max-w-[85vw] h-full glass-panel glass-specular border-r flex flex-col shadow-2xl overflow-hidden"
               >
-                <div className="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <AnimatedCircularIcon
-                      icon={
-                        activeSection === 'pdf'
-                          ? FileText
-                          : activeSection === 'image'
-                          ? ImageIcon
-                          : Calculator
-                      }
-                      tone={
-                        activeSection === 'pdf'
-                          ? 'blue'
-                          : activeSection === 'image'
-                          ? 'indigo'
-                          : 'emerald'
-                      }
-                      size="sm"
-                    />
-                    <span className="text-sm font-bold text-slate-900 dark:text-white truncate font-display">
-                      {activeSection === 'pdf'
-                        ? `PDF Studio (${PDF_TOOLS.length})`
-                        : activeSection === 'image'
-                        ? `Image Studio (${IMAGE_TOOLS.length})`
-                        : `Calculators (${EXTRA_TOOLS.length})`}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsMobileToolDrawerOpen(false)}
-                    aria-label="Close tool drawer"
-                    className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-xl glass-well group shrink-0"
-                  >
-                    <X className="w-4 h-4 icon-spring" />
-                  </button>
-                </div>
-
-                <div className="p-3.5 border-b border-slate-200/80 dark:border-slate-800 space-y-2.5">
-                  <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={sidebarQuery}
-                      onChange={(e) => setSidebarQuery(e.target.value)}
-                      placeholder={`Filter ${activeStudioTools.length} tools...`}
-                      className="w-full glass-well rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
-                    />
-                  </div>
-                  <select
-                    value={selectedCategoryId}
-                    onChange={(e) => setSelectedCategoryId(e.target.value)}
-                    className="w-full glass-well rounded-xl px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-200 focus:outline-none"
-                  >
-                    <option value="all">
-                      All {activeStudioCategories.length} Categories ({activeStudioTools.length} Tools)
-                    </option>
-                    {activeStudioCategories.map((cat) => (
-                      <option key={cat.id} value={cat.id}>
-                        0{cat.index}. {cat.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="flex-1 overflow-y-auto py-1 pb-6">
-                  {renderToolListItems()}
-                </div>
+                {renderLiquidSidebarBody(true)}
               </motion.aside>
             </div>
           )}
@@ -3782,20 +3981,21 @@ function FormaStudioWorkspace() {
         ) : (
           /* PDF Studio, Image Studio & Calc Studio Responsive Layout */
           <div className="flex-1 flex flex-col md:flex-row min-w-0">
-            {/* Tablet & Desktop Collapsible Left Sidebar (Collapses smoothly to icon rail or hides in Focus Canvas Mode) */}
+            {/* Tablet & Desktop Collapsible Liquid Glass Sidebar (Morphs smoothly between Slim Glass Rail and Expanded Panel) */}
             {!isFocusCanvasMode && (
-              <aside
+              <motion.aside
                 aria-label="Studio tools sidebar"
                 data-testid="desktop-collapsible-sidebar"
                 onMouseLeave={() => setHoveredRailToolId(null)}
-                className={`hidden md:flex shrink-0 glass-panel glass-specular border md:m-3 md:mr-0 md:rounded-2xl flex-col md:max-h-[calc(100vh-84px)] md:sticky md:top-[76px] transition-[width] duration-300 ease-out z-20 ${
-                  isSidebarCollapsed
-                    ? 'md:w-[68px] overflow-visible'
-                    : 'md:w-[238px] lg:w-[276px] overflow-hidden'
+                initial={false}
+                animate={{ width: isSidebarCollapsed ? 68 : 276 }}
+                transition={{ type: 'spring', stiffness: 360, damping: 32, mass: 0.9 }}
+                className={`hidden md:flex shrink-0 glass-panel glass-specular border md:m-3 md:mr-0 md:rounded-2xl flex-col md:h-[calc(100vh-84px)] md:sticky md:top-[76px] z-20 ${
+                  isSidebarCollapsed ? 'overflow-visible' : 'overflow-hidden'
                 }`}
               >
                 {isSidebarCollapsed ? (
-                  <div className="relative flex-1 flex flex-col items-center py-2.5 gap-2">
+                  <div className="relative flex-1 flex flex-col items-center py-2.5 gap-2 min-h-0">
                     <AnimatePresence>
                       {hoveredRailToolId && (() => {
                         const hoveredTool = filteredTools.find((t) => t.id === hoveredRailToolId);
@@ -3823,20 +4023,34 @@ function FormaStudioWorkspace() {
                         );
                       })()}
                     </AnimatePresence>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setHoveredRailToolId(null);
-                        setIsSidebarCollapsed(false);
-                      }}
-                      aria-label="Expand sidebar"
-                      title="Expand sidebar"
-                      data-testid="sidebar-collapse-toggle"
-                      className="p-2 rounded-full glass-well text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors tactile-press"
-                    >
-                      <PanelLeftOpen className="w-4 h-4 icon-spring" />
-                    </button>
-                    <div className="flex-1 w-full overflow-y-auto flex flex-col items-center gap-1.5 px-1.5 py-1 no-scrollbar">
+
+                    <div className="flex flex-col items-center gap-1.5 shrink-0">
+                      <FormaLogo size="xs" />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHoveredRailToolId(null);
+                          setIsSidebarCollapsed(false);
+                        }}
+                        aria-label="Expand sidebar"
+                        title="Expand sidebar"
+                        data-testid="sidebar-collapse-toggle"
+                        className="w-8 h-8 rounded-full glass-well text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 flex items-center justify-center transition-colors tactile-press"
+                      >
+                        <ChevronRight className="w-4 h-4 icon-spring" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsSearchOpen(true)}
+                        aria-label="Open Command Search"
+                        title="Search Tools (Cmd+K)"
+                        className="w-8 h-8 rounded-full glass-well text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 flex items-center justify-center transition-colors"
+                      >
+                        <Search className="w-3.5 h-3.5 icon-spring" />
+                      </button>
+                    </div>
+
+                    <div className="flex-1 w-full overflow-y-auto flex flex-col items-center gap-1.5 px-1.5 py-1 no-scrollbar min-h-0">
                       {filteredTools.slice(0, 36).map((tool) => {
                         const isSelected = activeTool.id === tool.id && viewMode === 'workbench';
                         const railPillClass =
@@ -3874,106 +4088,46 @@ function FormaStudioWorkspace() {
                         );
                       })}
                     </div>
+
+                    <div className="flex flex-col items-center gap-1.5 pt-1.5 border-t border-slate-200/70 dark:border-slate-800/80 shrink-0">
+                      <button
+                        type="button"
+                        onClick={handleCycleThemeMode}
+                        aria-label={`Cycle studio theme (${themeMode})`}
+                        title={`Theme: ${themeMode.toUpperCase()} — click to cycle`}
+                        className="w-8 h-8 rounded-full glass-well flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-blue-500 transition-colors"
+                      >
+                        {themeMode === 'system' ? (
+                          <Monitor className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-300" />
+                        ) : isDark ? (
+                          <Sun className="w-3.5 h-3.5 text-amber-400" />
+                        ) : (
+                          <Moon className="w-3.5 h-3.5 text-slate-600" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsSettingsOpen(true)}
+                        aria-label="Open User Profile & Settings"
+                        title={isGuest ? 'Guest Preview · Open Settings' : user?.displayName || 'Profile'}
+                        className="rounded-full p-0.5 hover:scale-105 transition-transform"
+                      >
+                        <UserAvatarBadge user={user} isGuest={isGuest} size="sm" />
+                      </button>
+                    </div>
                   </div>
                 ) : (
-                  <>
-                    <div className="p-3 border-b border-slate-200/80 dark:border-slate-800 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-mono uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 px-1 truncate">
-                          {activeSection === 'extra'
-                            ? 'Calc Directory'
-                            : `${activeSection.toUpperCase()} Tools`}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setIsSidebarCollapsed(true)}
-                          aria-label="Collapse sidebar to icon rail"
-                          title="Collapse sidebar"
-                          data-testid="sidebar-collapse-toggle"
-                          className="p-1.5 rounded-lg glass-well text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 transition-colors"
-                        >
-                          <PanelLeftClose className="w-3.5 h-3.5 icon-spring" />
-                        </button>
-                      </div>
-
-                      <div className="relative">
-                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                        <input
-                          type="text"
-                          value={sidebarQuery}
-                          onChange={(e) => setSidebarQuery(e.target.value)}
-                          placeholder={`Filter ${activeStudioTools.length} ${
-                            activeSection === 'extra'
-                              ? 'Calculator & Converter'
-                              : activeSection.toUpperCase()
-                          } tools...`}
-                          aria-label="Filter tools in sidebar"
-                          className="w-full glass-well rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
-                        />
-                      </div>
-
-                      <select
-                        aria-label="Select tool category"
-                        value={selectedCategoryId}
-                        onChange={(e) => setSelectedCategoryId(e.target.value)}
-                        className="w-full glass-well rounded-xl px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-200 focus:outline-none"
-                      >
-                        <option value="all">
-                          All {activeStudioCategories.length} Categories ({activeStudioTools.length} Tools)
-                        </option>
-                        {activeStudioCategories.map((cat) => (
-                          <option key={cat.id} value={cat.id}>
-                            0{cat.index}. {cat.name}
-                          </option>
-                        ))}
-                      </select>
-
-                      {(pinnedToolIds.length > 0 || recentToolIds.length > 0) && (
-                        <div className="pt-1 space-y-1">
-                          <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400 flex items-center justify-between">
-                            <span>Quick Access</span>
-                            <span>
-                              {pinnedToolIds.length > 0
-                                ? `${pinnedToolIds.length} pinned`
-                                : `${recentToolIds.length} recent`}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5">
-                            {[...pinnedToolIds, ...recentToolIds.filter((id) => !pinnedToolIds.includes(id))]
-                              .slice(0, 6)
-                              .map((qId) => {
-                                const found = [...PDF_TOOLS, ...IMAGE_TOOLS, ...EXTRA_TOOLS].find(
-                                  (t) => t.id === qId
-                                );
-                                if (!found) return null;
-                                const isPin = pinnedToolIds.includes(found.id);
-                                return (
-                                  <button
-                                    key={found.id}
-                                    type="button"
-                                    onClick={() => handleSelectTool(found)}
-                                    className={`px-2 py-0.5 text-[10px] font-mono rounded-full border whitespace-nowrap shrink-0 flex items-center gap-1 transition-all ${
-                                      activeTool.id === found.id
-                                        ? 'liquid-glass-pill-blue font-bold border-transparent'
-                                        : 'glass-well text-slate-600 dark:text-slate-300 hover:border-blue-500'
-                                    }`}
-                                  >
-                                    {isPin && <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />}
-                                    <span>#{found.number}</span>
-                                  </button>
-                                );
-                              })}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex-1 overflow-y-auto py-1">
-                      {renderToolListItems()}
-                    </div>
-                  </>
+                  <motion.div
+                    key="expanded-sidebar-pane"
+                    initial={{ opacity: 0, filter: 'blur(4px)' }}
+                    animate={{ opacity: 1, filter: 'blur(0px)' }}
+                    transition={{ duration: 0.2 }}
+                    className="flex flex-col h-full min-h-0"
+                  >
+                    {renderLiquidSidebarBody(false)}
+                  </motion.div>
                 )}
-              </aside>
+              </motion.aside>
             )}
 
             {/* Center & Right Stage */}
@@ -7160,6 +7314,8 @@ function FormaStudioWorkspace() {
         <AuthModal
           mode="modal"
           isDark={isDark}
+          themeMode={themeMode}
+          onChangeThemeMode={handleChangeThemeMode}
           promptMessage={authGatePromptMessage}
           onClose={() => {
             setIsGuestAuthModalOpen(false);

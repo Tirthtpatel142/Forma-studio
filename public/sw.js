@@ -1,11 +1,13 @@
 /* Forma Studio Service Worker — Offline App-Shell & Local Asset Cache */
-const SHELL_CACHE = 'forma-studio-shell-v3';
-const RUNTIME_CACHE = 'forma-studio-runtime-v3';
+const SHELL_CACHE = 'forma-studio-shell-v4';
+const RUNTIME_CACHE = 'forma-studio-runtime-v4';
 
 const CORE_SHELL_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
+  './favicon.svg',
+  './favicon.ico',
   './assets/forma-logo.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
