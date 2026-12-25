@@ -17,13 +17,30 @@ export interface CalcHistoryEntry {
   stateSnapshot: Record<string, any>;
 }
 
+export interface SavedNamedToolPreset {
+  id: string;
+  toolId: string;
+  name: string;
+  updatedAt: string;
+  params: Record<string, any>;
+}
+
+export interface OutputFilenameRule {
+  enabled: boolean;
+  pattern: string; // Supports {orig}, {tool}, {date}, {time}, {dims}, {ext}
+}
+
 export interface UserPreferencesPayload {
   pinnedToolIds: string[];
   recentToolIds?: string[];
   customPipelinePresets: SavedPipelinePreset[];
   savedToolParamPresets: Record<string, Record<string, any>>;
+  customNamedToolPresets?: Record<string, SavedNamedToolPreset[]>;
+  outputFilenameRule?: OutputFilenameRule;
   calcHistoryByToolId: Record<string, CalcHistoryEntry[]>;
   completionAlertsEnabled?: boolean;
+  themeMode?: 'light' | 'dark' | 'system';
+  studioScratchpad?: string;
 }
 
 export interface UserWorkspaceSnapshot {
@@ -62,8 +79,12 @@ export function createEmptyUserPreferences(): UserPreferencesPayload {
     recentToolIds: [],
     customPipelinePresets: [],
     savedToolParamPresets: {},
+    customNamedToolPresets: {},
+    outputFilenameRule: { enabled: false, pattern: '{orig}_{tool}' },
     calcHistoryByToolId: {},
     completionAlertsEnabled: false,
+    themeMode: 'dark',
+    studioScratchpad: '',
   };
 }
 
@@ -125,11 +146,27 @@ export function loadUserPreferences(uid: string): UserPreferencesPayload {
         parsed.savedToolParamPresets && typeof parsed.savedToolParamPresets === 'object'
           ? parsed.savedToolParamPresets
           : {},
+      customNamedToolPresets:
+        parsed.customNamedToolPresets && typeof parsed.customNamedToolPresets === 'object'
+          ? parsed.customNamedToolPresets
+          : {},
+      outputFilenameRule:
+        parsed.outputFilenameRule && typeof parsed.outputFilenameRule === 'object'
+          ? {
+              enabled: Boolean(parsed.outputFilenameRule.enabled),
+              pattern: String(parsed.outputFilenameRule.pattern || '{orig}_{tool}'),
+            }
+          : { enabled: false, pattern: '{orig}_{tool}' },
       calcHistoryByToolId:
         parsed.calcHistoryByToolId && typeof parsed.calcHistoryByToolId === 'object'
           ? parsed.calcHistoryByToolId
           : {},
       completionAlertsEnabled: Boolean(parsed.completionAlertsEnabled),
+      themeMode:
+        parsed.themeMode === 'light' || parsed.themeMode === 'dark' || parsed.themeMode === 'system'
+          ? parsed.themeMode
+          : 'dark',
+      studioScratchpad: typeof parsed.studioScratchpad === 'string' ? parsed.studioScratchpad : '',
     };
   } catch {
     return createEmptyUserPreferences();

@@ -472,6 +472,16 @@ async function startServer() {
   });
 
   if (process.env.NODE_ENV !== 'production') {
+    app.use(
+      express.static(path.join(__dirname, 'public'), {
+        dotfiles: 'allow',
+        setHeaders(res, filePath) {
+          if (filePath.endsWith('.webmanifest')) {
+            res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+          }
+        },
+      })
+    );
     const vitePromise = import('vite').then(({ createServer }) =>
       createServer({
         server: { middlewareMode: true },
@@ -487,7 +497,16 @@ async function startServer() {
       }
     });
   } else {
-    app.use(express.static(path.join(__dirname, 'dist')));
+    app.use(
+      express.static(path.join(__dirname, 'dist'), {
+        dotfiles: 'allow',
+        setHeaders(res, filePath) {
+          if (filePath.endsWith('.webmanifest')) {
+            res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+          }
+        },
+      })
+    );
     app.get('*', (_req, res) => {
       res.sendFile(path.join(__dirname, 'dist', 'index.html'));
     });

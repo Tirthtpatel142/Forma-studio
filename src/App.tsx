@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import { PDFDocument } from 'pdf-lib';
 import JSZip from 'jszip';
 import {
@@ -41,7 +42,41 @@ import {
   Copy,
   Bell,
   BellOff,
+  Settings,
+  ChevronLeft,
+  ChevronRight,
+  Share2,
+  ShieldAlert,
+  Minimize2,
+  Zap,
+  Eraser,
+  SlidersHorizontal,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Undo2,
+  Redo2,
+  NotebookPen,
+  Monitor,
+  RefreshCw,
+  Smartphone,
+  Columns2,
+  RotateCw,
+  FlipHorizontal,
+  Crop,
+  Check,
 } from 'lucide-react';
+import {
+  AnimatedOrbitalLogo,
+  AnimatedCircularIcon,
+  AnimatedSelfDrawCheckmark,
+  MorphActionButton,
+  LiquidSwitchPill,
+  LiquidOptionPillGroup,
+  SettingsDrawer,
+  UserAvatarBadge,
+  AnimatedProcessingMeter,
+  StageSkeletonLoader,
+} from './components/AnimatedMotion';
 import {
   PDF_CATEGORIES,
   IMAGE_CATEGORIES,
@@ -69,7 +104,7 @@ import {
   ImageExecutionResult,
   AdditionalImageInput,
 } from './utils/imageWorkerEngine';
-import { CommandSearchModal } from './components/CommandSearchModal';
+import { CommandSearchModal, CommandPaletteAction } from './components/CommandSearchModal';
 import { ExtraToolsWorkbench } from './components/ExtraToolsWorkbench';
 import { ImageDataArtCodesWorkbench } from './components/ImageDataArtCodesWorkbench';
 import {
@@ -89,6 +124,8 @@ import {
   loadUserWorkspaceSnapshot,
   saveUserWorkspaceSnapshot,
   SavedPipelinePreset,
+  SavedNamedToolPreset,
+  OutputFilenameRule,
   CalcHistoryEntry,
 } from './utils/userStorage';
 import { StudioErrorBoundary } from './components/StudioErrorBoundary';
@@ -98,6 +135,32 @@ import {
   sendCompletionNotification,
   copyTextToClipboard,
 } from './utils/browserCapabilities';
+import {
+  usePwaInstall,
+  ThemeMode,
+  resolveLatestAndroidApkRelease,
+  ApkReleaseResolution,
+} from './utils/platformRuntime';
+import {
+  analyzeDroppedFilesForRecommendations,
+  runPreFlightAudit,
+  applyOutputFilenameRule,
+  buildWorkspaceRecipeJson,
+  parseWorkspaceRecipeJson,
+  SmartDropAnalysisResult,
+  PreFlightAuditReport,
+} from './utils/smartWorkspaceTools';
+import {
+  SmartDropDetectModal,
+  PreFlightAuditorModal,
+  CustomPresetsAndNamingBar,
+  InteractiveBeforeAfterCanvas,
+  ApkDownloadFallbackModal,
+  SmartFileInspectorCard,
+  UnifiedToolCatalogGrid,
+  LiveImageHistogramDiffCard,
+  StudioScratchpadDrawer,
+} from './components/WorkspaceNewFeatures';
 
 type ActiveSection = 'pdf' | 'image' | 'extra' | 'pipelines' | 'system';
 
@@ -246,7 +309,9 @@ export default function App() {
 }
 
 function FormaStudioWorkspace() {
-  const { user, loading: authLoading, logout } = useAuth();
+  const { user, isGuest, loading: authLoading, exitGuestMode, logout } = useAuth();
+  const [isGuestAuthModalOpen, setIsGuestAuthModalOpen] = useState<boolean>(false);
+  const [authGatePromptMessage, setAuthGatePromptMessage] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<ActiveSection>('pdf');
   const [viewMode, setViewMode] = useState<'workbench' | 'directory'>('workbench');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
@@ -255,9 +320,25 @@ function FormaStudioWorkspace() {
   const [paramsByToolId, setParamsByToolId] = useState<Record<string, Record<string, any>>>(() => ({
     [PDF_TOOLS[0].id]: buildDefaultParams(PDF_TOOLS[0]),
   }));
-  const [isDark, setIsDark] = useState<boolean>(true);
+  const [paramHistoryByToolId, setParamHistoryByToolId] = useState<
+    Record<string, { past: Record<string, any>[]; future: Record<string, any>[] }>
+  >({});
+  const [themeMode, setThemeMode] = useState<ThemeMode>('dark');
+  const [osPrefersDark, setOsPrefersDark] = useState<boolean>(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : true
+  );
+  const isDark = themeMode === 'dark' || (themeMode === 'system' && osPrefersDark);
   const [isSearchOpen, setIsSearchOpen] = useState<boolean>(false);
   const [isMobileToolDrawerOpen, setIsMobileToolDrawerOpen] = useState<boolean>(false);
+
+  const requireAuthForAction = (actionLabel = 'complete this action'): boolean => {
+    if (user && !isGuest) return true;
+    setAuthGatePromptMessage(`Sign in required to ${actionLabel}. Guest Mode is preview-only.`);
+    setIsGuestAuthModalOpen(true);
+    return false;
+  };
 
   // Per-User Persisted Preferences (Strictly Scoped to user.uid)
   const [pinnedToolIds, setPinnedToolIds] = useState<string[]>([]);
@@ -265,11 +346,19 @@ function FormaStudioWorkspace() {
   const [savedToolParamPresets, setSavedToolParamPresets] = useState<
     Record<string, Record<string, any>>
   >({});
+  const [customNamedToolPresets, setCustomNamedToolPresets] = useState<
+    Record<string, SavedNamedToolPreset[]>
+  >({});
+  const [outputFilenameRule, setOutputFilenameRule] = useState<OutputFilenameRule>({
+    enabled: false,
+    pattern: '{orig}_{tool}',
+  });
   const [calcHistoryByToolId, setCalcHistoryByToolId] = useState<
     Record<string, CalcHistoryEntry[]>
   >({});
   const [recentToolIds, setRecentToolIds] = useState<string[]>([]);
   const [completionAlertsEnabled, setCompletionAlertsEnabled] = useState<boolean>(false);
+  const [studioScratchpad, setStudioScratchpad] = useState<string>('');
   const [hydratedUid, setHydratedUid] = useState<string | null>(null);
 
   // Per-Tool Isolated File, Queue & Result State (Zero Global Leakage, Zero Pre-loaded Samples)
@@ -309,10 +398,44 @@ function FormaStudioWorkspace() {
   const [showCompareCurtain, setShowCompareCurtain] = useState<boolean>(false);
   const [imageStageZoom, setImageStageZoom] = useState<'fit' | 100 | 200>('fit');
   const [isDragOverUpload, setIsDragOverUpload] = useState<boolean>(false);
-  const [showDirectoryPinnedOnly, setShowDirectoryPinnedOnly] = useState<boolean>(false);
-  const [directorySearchQuery, setDirectorySearchQuery] = useState<string>('');
+  const [justDroppedPulse, setJustDroppedPulse] = useState<boolean>(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState<boolean>(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState<boolean>(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+
+  // Multi-Device Architecture, Drop Detection, Batch Queue, Pre-Flight Auditor, Scratchpad, APK & SW Updates
+  const [isFocusCanvasMode, setIsFocusCanvasMode] = useState<boolean>(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 && window.innerWidth < 1024 : false
+  );
+  const [isWideCanvasRatio, setIsWideCanvasRatio] = useState<boolean>(false);
+  const [isMobileInspectorSheetOpen, setIsMobileInspectorSheetOpen] = useState<boolean>(false);
+  const [isStageTransitioning, setIsStageTransitioning] = useState<boolean>(false);
+  const [isSmartDropOpen, setIsSmartDropOpen] = useState<boolean>(false);
+  const [smartDropFiles, setSmartDropFiles] = useState<File[]>([]);
+  const [smartDropAnalysis, setSmartDropAnalysis] = useState<SmartDropAnalysisResult | null>(null);
+  const [smartDropAnalyzing, setSmartDropAnalyzing] = useState<boolean>(false);
+  const [batchQueueStatusByFileId, setBatchQueueStatusByFileId] = useState<
+    Record<string, 'queued' | 'processing' | 'ready' | 'error'>
+  >({});
+  const [preFlightReport, setPreFlightReport] = useState<PreFlightAuditReport | null>(null);
+  const [isScratchpadOpen, setIsScratchpadOpen] = useState<boolean>(false);
+  const [swWaitingWorker, setSwWaitingWorker] = useState<ServiceWorker | null>(null);
+  const [apkChecking, setApkChecking] = useState<boolean>(false);
+  const [isApkFallbackOpen, setIsApkFallbackOpen] = useState<boolean>(false);
+  const [apkResolution, setApkResolution] = useState<ApkReleaseResolution | null>(null);
+  const [workbenchScrollProgress, setWorkbenchScrollProgress] = useState<number>(0);
+  const [inToolViewTab, setInToolViewTab] = useState<'settings' | 'preview' | 'output'>('settings');
+  const [runCompletedFlash, setRunCompletedFlash] = useState<boolean>(false);
+  const [copiedActionBadge, setCopiedActionBadge] = useState<'copy-img' | 'copy-text' | 'share' | null>(null);
+  const [pinPulseToolId, setPinPulseToolId] = useState<string | null>(null);
+  const [hoveredRailToolId, setHoveredRailToolId] = useState<string | null>(null);
+  const [stageRotateDeg, setStageRotateDeg] = useState<0 | 90 | 180 | 270>(0);
+  const [stageFlipH, setStageFlipH] = useState<boolean>(false);
+  const [dismissedInstallPill, setDismissedInstallPill] = useState<boolean>(false);
+
+  const pwaInstall = usePwaInstall();
+
   const [toasts, setToasts] = useState<
     { id: string; message: string; tone: 'success' | 'info' | 'warning' }[]
   >([]);
@@ -329,8 +452,44 @@ function FormaStudioWorkspace() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const stampInputRef = useRef<HTMLInputElement>(null);
   const outputBannerRef = useRef<HTMLDivElement>(null);
+  const userMenuRef = useRef<HTMLDivElement>(null);
   const hydratedUidRef = useRef<string | null>(null);
   const [hydratedPrefsUid, setHydratedPrefsUid] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isUserMenuOpen) return;
+    const handleOutsidePress = (e: MouseEvent | TouchEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setIsUserMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsUserMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsidePress);
+    document.addEventListener('touchstart', handleOutsidePress);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsidePress);
+      document.removeEventListener('touchstart', handleOutsidePress);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isUserMenuOpen]);
+
+  // Sync deep-link ?section=... shortcut from PWA / TWA Launcher
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const sec = new URLSearchParams(window.location.search).get('section');
+      if (sec === 'pdf' || sec === 'image' || sec === 'extra' || sec === 'pipelines' || sec === 'system') {
+        setActiveSection(sec);
+      }
+    } catch {
+      // ignore query parse issues
+    }
+  }, []);
 
   const pushToast = (message: string, tone: 'success' | 'info' | 'warning' = 'info') => {
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -338,6 +497,25 @@ function FormaStudioWorkspace() {
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 3500);
+  };
+
+  const handleTriggerPwaInstall = async () => {
+    const outcome = await pwaInstall.triggerInstall();
+    if (outcome === 'accepted') {
+      pushToast('Forma Studio installed! Launch anytime from your home screen.', 'success');
+    } else if (outcome === 'manual-ios') {
+      pushToast(
+        'iOS Install: Tap the Share button in Safari, then choose "Add to Home Screen".',
+        'info'
+      );
+    } else if (outcome === 'unavailable') {
+      pushToast(
+        pwaInstall.isPwaInstalled
+          ? 'Already running in standalone app mode.'
+          : 'Open browser menu (⋮) → "Install app" or download the Android APK from Settings.',
+        'info'
+      );
+    }
   };
 
   const handleToggleCompletionAlerts = async () => {
@@ -382,10 +560,16 @@ function FormaStudioWorkspace() {
     setRecentToolIds([]);
     setCustomPipelinePresets([]);
     setSavedToolParamPresets({});
+    setCustomNamedToolPresets({});
+    setOutputFilenameRule({ enabled: false, pattern: '{orig}_{tool}' });
+    setBatchQueueStatusByFileId({});
     setCalcHistoryByToolId({});
     setCompletionAlertsEnabled(false);
+    setStudioScratchpad('');
+    setParamHistoryByToolId({});
     setPdfViewerModal(null);
     setAssetPreviewModal(null);
+    setPreFlightReport(null);
     setErrorMessage(null);
     setIsUserMenuOpen(false);
     setShowCompareCurtain(false);
@@ -417,8 +601,16 @@ function FormaStudioWorkspace() {
     setRecentToolIds(prefs.recentToolIds || []);
     setCustomPipelinePresets(prefs.customPipelinePresets || []);
     setSavedToolParamPresets(prefs.savedToolParamPresets || {});
+    setCustomNamedToolPresets(prefs.customNamedToolPresets || {});
+    setOutputFilenameRule(
+      prefs.outputFilenameRule || { enabled: false, pattern: '{orig}_{tool}' }
+    );
     setCalcHistoryByToolId(prefs.calcHistoryByToolId || {});
     setCompletionAlertsEnabled(Boolean(prefs.completionAlertsEnabled));
+    if (prefs.themeMode) {
+      setThemeMode(prefs.themeMode);
+    }
+    setStudioScratchpad(prefs.studioScratchpad || '');
     if (prefs.savedToolParamPresets && Object.keys(prefs.savedToolParamPresets).length > 0) {
       setParamsByToolId((prev) => ({
         ...prev,
@@ -464,8 +656,12 @@ function FormaStudioWorkspace() {
       recentToolIds,
       customPipelinePresets,
       savedToolParamPresets,
+      customNamedToolPresets,
+      outputFilenameRule,
       calcHistoryByToolId,
       completionAlertsEnabled,
+      themeMode,
+      studioScratchpad,
     });
   }, [
     user?.uid,
@@ -474,8 +670,12 @@ function FormaStudioWorkspace() {
     recentToolIds,
     customPipelinePresets,
     savedToolParamPresets,
+    customNamedToolPresets,
+    outputFilenameRule,
     calcHistoryByToolId,
     completionAlertsEnabled,
+    themeMode,
+    studioScratchpad,
   ]);
 
   // Persist user workspace snapshot strictly under user.uid (debounced by 350ms to avoid main-thread stalls)
@@ -527,6 +727,9 @@ function FormaStudioWorkspace() {
 
   const togglePinTool = (toolId: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    if (!requireAuthForAction('pin or save favorite tools')) return;
+    setPinPulseToolId(toolId);
+    window.setTimeout(() => setPinPulseToolId((cur) => (cur === toolId ? null : cur)), 520);
     setPinnedToolIds((prev) => {
       const exists = prev.includes(toolId);
       const next = exists ? prev.filter((id) => id !== toolId) : [toolId, ...prev];
@@ -550,19 +753,236 @@ function FormaStudioWorkspace() {
     savedToolParamPresets[activeTool.id] ||
     buildDefaultParams(activeTool);
 
+  const activeParamHistory = paramHistoryByToolId[activeTool.id] || { past: [], future: [] };
+  const activeParamPast = activeParamHistory.past;
+  const activeParamFuture = activeParamHistory.future;
+
   const updateActiveToolParam = (key: string, value: any) => {
+    const snapshot =
+      paramsByToolId[activeTool.id] ||
+      savedToolParamPresets[activeTool.id] ||
+      buildDefaultParams(activeTool);
+    if (snapshot[key] === value) return;
+    setParamHistoryByToolId((prevHist) => {
+      const cur = prevHist[activeTool.id] || { past: [], future: [] };
+      return {
+        ...prevHist,
+        [activeTool.id]: {
+          past: [...cur.past.slice(-24), { ...snapshot }],
+          future: [],
+        },
+      };
+    });
     setParamsByToolId((prev) => ({
       ...prev,
       [activeTool.id]: {
-        ...(prev[activeTool.id] ||
-          savedToolParamPresets[activeTool.id] ||
-          buildDefaultParams(activeTool)),
+        ...snapshot,
         [key]: value,
       },
     }));
   };
 
-  // Sync dark mode class on <html>
+  const updateActiveToolParamsBatch = (updates: Record<string, any>) => {
+    const snapshot =
+      paramsByToolId[activeTool.id] ||
+      savedToolParamPresets[activeTool.id] ||
+      buildDefaultParams(activeTool);
+    const hasChanges = Object.entries(updates).some(([k, v]) => snapshot[k] !== v);
+    if (!hasChanges) return;
+    setParamHistoryByToolId((prevHist) => {
+      const cur = prevHist[activeTool.id] || { past: [], future: [] };
+      return {
+        ...prevHist,
+        [activeTool.id]: {
+          past: [...cur.past.slice(-24), { ...snapshot }],
+          future: [],
+        },
+      };
+    });
+    setParamsByToolId((prev) => ({
+      ...prev,
+      [activeTool.id]: {
+        ...snapshot,
+        ...updates,
+      },
+    }));
+  };
+
+  const handleUndoToolParam = () => {
+    const curHist = paramHistoryByToolId[activeTool.id];
+    if (!curHist || curHist.past.length === 0) return;
+    const prevSnapshot = curHist.past[curHist.past.length - 1];
+    const currentSnapshot = { ...toolParams };
+    setParamHistoryByToolId((prevHist) => ({
+      ...prevHist,
+      [activeTool.id]: {
+        past: curHist.past.slice(0, -1),
+        future: [currentSnapshot, ...curHist.future.slice(0, 24)],
+      },
+    }));
+    setParamsByToolId((prev) => ({ ...prev, [activeTool.id]: prevSnapshot }));
+    pushToast('Reverted previous parameter edit', 'info');
+  };
+
+  const handleRedoToolParam = () => {
+    const curHist = paramHistoryByToolId[activeTool.id];
+    if (!curHist || curHist.future.length === 0) return;
+    const nextSnapshot = curHist.future[0];
+    const currentSnapshot = { ...toolParams };
+    setParamHistoryByToolId((prevHist) => ({
+      ...prevHist,
+      [activeTool.id]: {
+        past: [...curHist.past.slice(-24), currentSnapshot],
+        future: curHist.future.slice(1),
+      },
+    }));
+    setParamsByToolId((prev) => ({ ...prev, [activeTool.id]: nextSnapshot }));
+    pushToast('Restored parameter edit', 'info');
+  };
+
+  const handleChangeThemeMode = (nextMode: ThemeMode) => {
+    setThemeMode(nextMode);
+    pushToast(
+      `Studio Theme: ${
+        nextMode === 'system' ? 'Following OS Appearance' : nextMode === 'dark' ? 'Obsidian Dark' : 'Daylight Pearl'
+      }`,
+      'info'
+    );
+  };
+
+  const handleCycleThemeMode = () => {
+    const order: ThemeMode[] = ['dark', 'light', 'system'];
+    const idx = order.indexOf(themeMode);
+    handleChangeThemeMode(order[(idx + 1) % order.length]);
+  };
+
+  const handleDownloadApk = async (fromRetryModal = false) => {
+    setApkChecking(true);
+    try {
+      const resolution = await resolveLatestAndroidApkRelease();
+      setApkResolution(resolution);
+      if (resolution.available) {
+        const a = document.createElement('a');
+        a.href = resolution.downloadUrl;
+        a.download = 'forma-studio.apk';
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setIsApkFallbackOpen(false);
+        pushToast(
+          `Downloading latest Android APK (${resolution.versionTag || 'latest'})`,
+          'success'
+        );
+      } else {
+        setIsApkFallbackOpen(true);
+        if (!fromRetryModal) {
+          pushToast('APK release status opened — see direct download & GitHub Releases options.', 'warning');
+        }
+      }
+    } finally {
+      setApkChecking(false);
+    }
+  };
+
+  const handleApplySwUpdate = () => {
+    if (!swWaitingWorker) return;
+    swWaitingWorker.postMessage({ type: 'SKIP_WAITING' });
+    setSwWaitingWorker(null);
+  };
+
+  const commandPaletteActions: CommandPaletteAction[] = [
+    {
+      id: 'cmd-theme-light',
+      label: 'Switch to Daylight Light Theme',
+      subtitle: 'Adaptive studio theme mode',
+      icon: 'theme-light',
+      onRun: () => handleChangeThemeMode('light'),
+    },
+    {
+      id: 'cmd-theme-dark',
+      label: 'Switch to Obsidian Dark Theme',
+      subtitle: 'Adaptive studio theme mode',
+      icon: 'theme-dark',
+      onRun: () => handleChangeThemeMode('dark'),
+    },
+    {
+      id: 'cmd-theme-system',
+      label: 'Follow OS System Theme',
+      subtitle: 'Auto-sync Light/Dark with device settings',
+      icon: 'theme-system',
+      onRun: () => handleChangeThemeMode('system'),
+    },
+    {
+      id: 'cmd-toggle-sidebar',
+      label: isSidebarCollapsed ? 'Expand Tool Sidebar' : 'Collapse Tool Sidebar',
+      subtitle: 'Toggle sidebar between full panel and icon rail',
+      icon: 'sidebar',
+      onRun: () => setIsSidebarCollapsed((c) => !c),
+    },
+    {
+      id: 'cmd-open-catalog',
+      label: 'Browse Unified Tool Catalog',
+      subtitle: 'View All Tools with category pills & staggered cards',
+      icon: 'catalog',
+      onRun: () => setViewMode('directory'),
+    },
+    {
+      id: 'cmd-open-settings',
+      label: 'Open Profile & Settings',
+      subtitle: 'Account, theme controls, APK & PWA install',
+      icon: 'settings',
+      onRun: () => setIsSettingsOpen(true),
+    },
+    {
+      id: 'cmd-smart-drop',
+      label: 'Launch Smart File Auto-Detector',
+      subtitle: 'Drop any PDF or image for recommended tools',
+      icon: 'smart-drop',
+      onRun: () => setIsSmartDropOpen(true),
+    },
+    {
+      id: 'cmd-scratchpad',
+      label: 'Open Studio Scratchpad Notes',
+      subtitle: 'Persistent conversion notes, page ranges & HEX snippets',
+      icon: 'scratchpad',
+      onRun: () => setIsScratchpadOpen(true),
+    },
+    {
+      id: 'cmd-download-apk',
+      label: 'Download Android APK (True TWA)',
+      subtitle: 'Latest release binary with shared browser session',
+      icon: 'apk',
+      onRun: () => void handleDownloadApk(false),
+    },
+  ];
+
+  // Auto-adapt sidebar rail when crossing Tablet (< 1024px) vs Desktop (>= 1024px) breakpoints
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let prevIsTablet = window.innerWidth >= 768 && window.innerWidth < 1024;
+    const onResize = () => {
+      const nextIsTablet = window.innerWidth >= 768 && window.innerWidth < 1024;
+      if (nextIsTablet !== prevIsTablet) {
+        prevIsTablet = nextIsTablet;
+        setIsSidebarCollapsed(nextIsTablet);
+      }
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  // Listen to OS color scheme changes & sync <html> dark class smoothly
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    setOsPrefersDark(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setOsPrefersDark(e.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+
   useEffect(() => {
     const root = document.documentElement;
     if (isDark) {
@@ -571,6 +991,34 @@ function FormaStudioWorkspace() {
       root.classList.remove('dark');
     }
   }, [isDark]);
+
+  // Listen to Service Worker Live Update Toast event from src/main.tsx
+  useEffect(() => {
+    const onSwUpdate = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ waitingWorker?: ServiceWorker }>).detail;
+      if (detail?.waitingWorker) {
+        setSwWaitingWorker(detail.waitingWorker);
+      }
+    };
+    window.addEventListener('forma-sw-update-available', onSwUpdate);
+    return () => window.removeEventListener('forma-sw-update-available', onSwUpdate);
+  }, []);
+
+  // Section 5 Scroll Progress Hairline listener
+  useEffect(() => {
+    const onScroll = () => {
+      const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+      if (docHeight <= 0) {
+        setWorkbenchScrollProgress(0);
+      } else {
+        setWorkbenchScrollProgress(
+          Math.max(0, Math.min(100, Math.round((window.scrollY / docHeight) * 100)))
+        );
+      }
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   // Global Cmd+K / Ctrl+K, Alt+1..5 studio switchers, ? shortcuts modal, and Esc to close modals
   useEffect(() => {
@@ -610,8 +1058,11 @@ function FormaStudioWorkspace() {
       if (e.key === 'Escape') {
         setIsSearchOpen(false);
         setIsShortcutsOpen(false);
+        setIsSettingsOpen(false);
         setIsMobileToolDrawerOpen(false);
         setIsUserMenuOpen(false);
+        setIsScratchpadOpen(false);
+        setIsApkFallbackOpen(false);
         setPdfViewerModal(null);
         setAssetPreviewModal(null);
         return;
@@ -955,6 +1406,11 @@ function FormaStudioWorkspace() {
     );
   };
 
+  const triggerBriefStageShimmer = () => {
+    setIsStageTransitioning(true);
+    window.setTimeout(() => setIsStageTransitioning(false), 180);
+  };
+
   const handleSelectTool = (tool: StudioTool) => {
     setActiveTool(tool);
     setParamsByToolId((prev) =>
@@ -965,7 +1421,13 @@ function FormaStudioWorkspace() {
     setHandoffTargetToolId('current');
     setIsSearchOpen(false);
     setIsMobileToolDrawerOpen(false);
-    setRecentToolIds((prev) => [tool.id, ...prev.filter((id) => id !== tool.id)].slice(0, 6));
+    setIsMobileInspectorSheetOpen(false);
+    setInToolViewTab('settings');
+    setRunCompletedFlash(false);
+    setStageRotateDeg(0);
+    setStageFlipH(false);
+    setRecentToolIds((prev) => [tool.id, ...prev.filter((id) => id !== tool.id)].slice(0, 8));
+    triggerBriefStageShimmer();
 
     if (tool.studio === 'extra') {
       setActiveSection('extra');
@@ -989,6 +1451,12 @@ function FormaStudioWorkspace() {
     setSidebarQuery('');
     setErrorMessage(null);
     setIsMobileToolDrawerOpen(false);
+    setIsMobileInspectorSheetOpen(false);
+    setInToolViewTab('settings');
+    setRunCompletedFlash(false);
+    setStageRotateDeg(0);
+    setStageFlipH(false);
+    triggerBriefStageShimmer();
     if (sec === 'pdf' && (activeTool.studio !== 'pdf' || activeTool.number === 57)) {
       const nextTool = PDF_TOOLS[0];
       setActiveTool(nextTool);
@@ -1011,18 +1479,20 @@ function FormaStudioWorkspace() {
   };
 
   // Shared File Processor for File Input & Drag-and-Drop (Enforces Single vs. Multi-File Rules)
-  const processIncomingFiles = async (rawFiles: File[]) => {
+  const processIncomingFiles = async (rawFiles: File[], targetToolOverride?: StudioTool) => {
     if (!rawFiles || rawFiles.length === 0) return;
 
-    if (!isMultiFileTool && rawFiles.length > 1) {
+    const targetTool = targetToolOverride || activeTool;
+    const targetIsMulti = isMultiFileToolId(targetTool.id);
+
+    if (!targetIsMulti && rawFiles.length > 1) {
       pushToast(
         `Single-file tool: loaded "${rawFiles[0].name}" and ignored ${rawFiles.length - 1} extra file(s).`,
         'info'
       );
     }
 
-    const filesToProcess = isMultiFileTool ? rawFiles : rawFiles.slice(0, 1);
-    const targetTool = activeTool;
+    const filesToProcess = targetIsMulti ? rawFiles : rawFiles.slice(0, 1);
     const newItems: WorkspaceFileItem[] = [];
     const newImportRecords: ImportedHistoryItem[] = [];
     const nowTime = new Date().toTimeString().slice(0, 8);
@@ -1033,7 +1503,7 @@ function FormaStudioWorkspace() {
       const bytes = new Uint8Array(buf);
       const lower = file.name.toLowerCase();
 
-      const isImageStudioUpload = activeSection === 'image';
+      const isImageStudioUpload = targetTool.studio === 'image';
       const isImageExtOrMime =
         file.type.startsWith('image/') ||
         /\.(png|jpe?g|webp|gif|bmp|svg|tiff?|heif|avif|jxl|ico|enc)$/i.test(lower);
@@ -1116,8 +1586,16 @@ function FormaStudioWorkspace() {
 
     if (newItems.length === 0) return;
 
+    setBatchQueueStatusByFileId((prev) => {
+      const next = { ...prev };
+      newItems.forEach((it) => {
+        next[it.id] = 'queued';
+      });
+      return next;
+    });
+
     // Store strictly scoped to targetTool.id
-    if (isMultiFileTool) {
+    if (targetIsMulti) {
       setFilesByToolId((prev) => ({
         ...prev,
         [targetTool.id]: [...(prev[targetTool.id] || []), ...newItems],
@@ -1160,6 +1638,10 @@ function FormaStudioWorkspace() {
 
     // Record user upload into Imported Studio Documents history
     setImportedHistory((prev) => [...newImportRecords, ...prev]);
+
+    // Trigger dropzone radial confirmation ripple
+    setJustDroppedPulse(true);
+    window.setTimeout(() => setJustDroppedPulse(false), 900);
   };
 
   // Per-Tool Isolated File Upload Handler
@@ -1268,9 +1750,15 @@ function FormaStudioWorkspace() {
 
   const handleClearToolFiles = () => {
     const tid = activeTool.id;
+    const removedIds = new Set((filesByToolId[tid] || []).map((f) => f.id));
     setFilesByToolId((prev) => ({ ...prev, [tid]: [] }));
     setSelectedIdsByToolId((prev) => ({ ...prev, [tid]: [] }));
     setActiveFileIdByToolId((prev) => ({ ...prev, [tid]: null }));
+    setBatchQueueStatusByFileId((prev) => {
+      const next = { ...prev };
+      removedIds.forEach((id) => delete next[id]);
+      return next;
+    });
     setResultByToolId((prev) => {
       const copy = { ...prev };
       delete copy[tid];
@@ -1278,7 +1766,16 @@ function FormaStudioWorkspace() {
     });
   };
 
+  const handleQuickClearQueue = () => {
+    const count = toolFiles.length;
+    handleClearToolFiles();
+    if (count > 0) {
+      pushToast(`Quick-cleared ${count} queued file(s) from ${activeTool.name}`, 'info');
+    }
+  };
+
   const handleRunActiveTool = async () => {
+    if (!requireAuthForAction('run tools and generate outputs')) return;
     const t0 = performance.now();
     const tid = activeTool.id;
     setIsProcessing(true);
@@ -1307,6 +1804,16 @@ function FormaStudioWorkspace() {
           );
         }
 
+        if (orderedSelectedItems.length > 0) {
+          setBatchQueueStatusByFileId((prev) => {
+            const next = { ...prev };
+            orderedSelectedItems.forEach((it) => {
+              next[it.id] = 'processing';
+            });
+            return next;
+          });
+        }
+
         const selectedFilesPayload: InputFilePayload[] = orderedSelectedItems.map((item) => ({
           name: item.name,
           bytes: item.pdfBytes || item.rawBytes || new Uint8Array(),
@@ -1327,9 +1834,27 @@ function FormaStudioWorkspace() {
           effectiveParams.auditLogs = auditLogs;
         }
 
-        const res = await executePdfStudioTool(tid, selectedFilesPayload, effectiveParams);
+        const rawRes = await executePdfStudioTool(tid, selectedFilesPayload, effectiveParams);
+        const appliedName = applyOutputFilenameRule(
+          rawRes.fileName,
+          selectedFilesPayload[0]?.name,
+          activeTool,
+          outputFilenameRule,
+          `${rawRes.pageCount}p`
+        );
+        const res: PdfExecutionResult = { ...rawRes, fileName: appliedName };
+
         setWorkerProgress(100);
         setResultByToolId((prev) => ({ ...prev, [tid]: { pdf: res } }));
+        if (orderedSelectedItems.length > 0) {
+          setBatchQueueStatusByFileId((prev) => {
+            const next = { ...prev };
+            orderedSelectedItems.forEach((it) => {
+              next[it.id] = 'ready';
+            });
+            return next;
+          });
+        }
 
         if (res.fileName.toLowerCase().endsWith('.zip') || res.mimeType.includes('zip')) {
           try {
@@ -1441,7 +1966,17 @@ function FormaStudioWorkspace() {
           dataUrl: item.imageDataUrl || '',
         }));
 
-        const res = await executeImageStudioTool(
+        if (orderedImages.length > 0) {
+          setBatchQueueStatusByFileId((prev) => {
+            const next = { ...prev };
+            orderedImages.forEach((it) => {
+              next[it.id] = 'processing';
+            });
+            return next;
+          });
+        }
+
+        const rawImgRes = await executeImageStudioTool(
           tid,
           srcDataUrl,
           srcName,
@@ -1449,8 +1984,25 @@ function FormaStudioWorkspace() {
           (pct) => setWorkerProgress(pct),
           additionalImages
         );
+        const appliedImgName = applyOutputFilenameRule(
+          rawImgRes.fileName,
+          primaryImage?.name,
+          activeTool,
+          outputFilenameRule,
+          `${rawImgRes.width}x${rawImgRes.height}`
+        );
+        const res: ImageExecutionResult = { ...rawImgRes, fileName: appliedImgName };
 
         setResultByToolId((prev) => ({ ...prev, [tid]: { image: res } }));
+        if (orderedImages.length > 0) {
+          setBatchQueueStatusByFileId((prev) => {
+            const next = { ...prev };
+            orderedImages.forEach((it) => {
+              next[it.id] = 'ready';
+            });
+            return next;
+          });
+        }
         if (res.fileName.toLowerCase().endsWith('.zip') || res.mimeType.includes('zip')) {
           try {
             const loadedZip = await JSZip.loadAsync(res.outputBytes);
@@ -1542,12 +2094,23 @@ function FormaStudioWorkspace() {
         }
       }
 
+      setRunCompletedFlash(true);
+      setInToolViewTab('output');
+      window.setTimeout(() => setRunCompletedFlash(false), 2200);
+
       if (typeof window !== 'undefined' && window.innerWidth < 1024) {
         setTimeout(() => {
           outputBannerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }, 120);
       }
     } catch (err: any) {
+      setBatchQueueStatusByFileId((prev) => {
+        const next = { ...prev };
+        toolFiles.forEach((f) => {
+          if (next[f.id] === 'processing') next[f.id] = 'error';
+        });
+        return next;
+      });
       setErrorMessage(err?.message || 'An unexpected error occurred while running the tool.');
     } finally {
       setIsProcessing(false);
@@ -1555,6 +2118,7 @@ function FormaStudioWorkspace() {
   };
 
   const triggerDownloadBytes = (fileName: string, mimeType: string, bytes: Uint8Array) => {
+    if (!requireAuthForAction('download or export files')) return;
     const blob = new Blob([bytes as unknown as BlobPart], { type: mimeType });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -1577,6 +2141,234 @@ function FormaStudioWorkspace() {
         toolImageResult.mimeType,
         toolImageResult.outputBytes
       );
+    }
+  };
+
+  // Part 2 Function 2: Batch Multi-File Individual ZIP Exporter
+  const handleBatchExportQueueFiles = async () => {
+    if (!requireAuthForAction('batch process and export queued files')) return;
+    const selected = toolFiles.filter((f) => toolSelectedIds.includes(f.id));
+    const queue = selected.length > 0 ? selected : toolFiles;
+    if (queue.length === 0) {
+      pushToast('Add at least one file to the queue first.', 'warning');
+      return;
+    }
+
+    setIsProcessing(true);
+    setWorkerProgress(5);
+    setErrorMessage(null);
+    const tid = activeTool.id;
+
+    try {
+      const zip = new JSZip();
+      for (let idx = 0; idx < queue.length; idx++) {
+        const item = queue[idx];
+        setBatchQueueStatusByFileId((prev) => ({ ...prev, [item.id]: 'processing' }));
+        setWorkerProgress(Math.round(((idx + 0.4) / queue.length) * 100));
+
+        if (activeTool.studio === 'pdf') {
+          const singleOut = await executePdfStudioTool(
+            tid,
+            [{ name: item.name, bytes: item.pdfBytes || item.rawBytes || new Uint8Array(), text: item.text }],
+            { ...toolParams }
+          );
+          const finalName = applyOutputFilenameRule(
+            singleOut.fileName,
+            item.name,
+            activeTool,
+            outputFilenameRule,
+            `${singleOut.pageCount}p`
+          );
+          zip.file(`${String(idx + 1).padStart(2, '0')}_${finalName}`, singleOut.outputBytes);
+        } else {
+          const singleImgOut = await executeImageStudioTool(
+            tid,
+            item.imageDataUrl || '',
+            item.name,
+            { ...toolParams, rawBytes: item.rawBytes },
+            () => {},
+            []
+          );
+          const finalName = applyOutputFilenameRule(
+            singleImgOut.fileName,
+            item.name,
+            activeTool,
+            outputFilenameRule,
+            `${singleImgOut.width}x${singleImgOut.height}`
+          );
+          zip.file(`${String(idx + 1).padStart(2, '0')}_${finalName}`, singleImgOut.outputBytes);
+        }
+
+        setBatchQueueStatusByFileId((prev) => ({ ...prev, [item.id]: 'ready' }));
+        setWorkerProgress(Math.round(((idx + 1) / queue.length) * 100));
+      }
+
+      const zipBytes = await zip.generateAsync({ type: 'uint8array' });
+      const bundleName = `forma_batch_${activeTool.id}_${queue.length}_files.zip`;
+      triggerDownloadBytes(bundleName, 'application/zip', zipBytes);
+      pushToast(`Batch exported ${queue.length} processed files (${bundleName})`, 'success');
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Batch export failed for one or more queued files.');
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  // Part 2 Function 4: Native Device Quick Share (Web Share API, strictly gated in Guest Mode)
+  const handleShareOutput = async () => {
+    if (!requireAuthForAction('share processed outputs')) return;
+    const activeRes =
+      activeSection === 'pdf' && toolPdfResult
+        ? {
+            fileName: toolPdfResult.fileName,
+            mimeType: toolPdfResult.mimeType,
+            bytes: toolPdfResult.outputBytes,
+          }
+        : activeSection === 'image' && toolImageResult
+        ? {
+            fileName: toolImageResult.fileName,
+            mimeType: toolImageResult.mimeType,
+            bytes: toolImageResult.outputBytes,
+          }
+        : null;
+    if (!activeRes) return;
+
+    try {
+      const file = new File([activeRes.bytes as unknown as BlobPart], activeRes.fileName, {
+        type: activeRes.mimeType,
+      });
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        const canShareFiles =
+          typeof navigator.canShare === 'function' ? navigator.canShare({ files: [file] }) : false;
+        if (canShareFiles) {
+          await navigator.share({
+            files: [file],
+            title: `Forma Studio — ${activeRes.fileName}`,
+            text: `Processed with #${activeTool.number} ${activeTool.name} on Forma Studio`,
+          });
+          pushToast(`Shared "${activeRes.fileName}"`, 'success');
+          return;
+        }
+        await navigator.share({
+          title: `Forma Studio — ${activeRes.fileName}`,
+          text: `${activeTool.name} output (${(activeRes.bytes.byteLength / 1024).toFixed(1)} KB)`,
+        });
+        pushToast('Shared summary via native share sheet.', 'info');
+        return;
+      }
+      await copyTextToClipboard(`${activeRes.fileName} (${(activeRes.bytes.byteLength / 1024).toFixed(1)} KB)`);
+      pushToast('Native Web Share unavailable on this browser — copied summary to clipboard.', 'info');
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') {
+        pushToast('Quick Share canceled or unsupported on this device.', 'info');
+      }
+    }
+  };
+
+  // Part 2 Function 1: Smart Universal File Drop & Auto-Tool Detection
+  const handleSmartDropPickFiles = async (files: File[]) => {
+    if (!files || files.length === 0) return;
+    setIsSmartDropOpen(true);
+    setSmartDropFiles(files);
+    setSmartDropAnalyzing(true);
+    try {
+      const result = await analyzeDroppedFilesForRecommendations(files);
+      setSmartDropAnalysis(result);
+    } finally {
+      setSmartDropAnalyzing(false);
+    }
+  };
+
+  const handleLaunchRecommendedTool = async (tool: StudioTool) => {
+    const filesToLoad = [...smartDropFiles];
+    setIsSmartDropOpen(false);
+    handleSelectTool(tool);
+    if (filesToLoad.length > 0) {
+      await processIncomingFiles(filesToLoad, tool);
+      pushToast(`Pre-loaded ${filesToLoad.length} file(s) into #${tool.number} ${tool.name}`, 'success');
+    }
+  };
+
+  // Part 2 Original Function A: Pre-Flight Privacy & Spec Audit
+  const handleRunPreFlightAudit = async () => {
+    if (!toolActiveFile) {
+      pushToast('Upload a PDF or Image first to run the Pre-Flight Auditor.', 'info');
+      return;
+    }
+    const raw = toolActiveFile.pdfBytes || toolActiveFile.rawBytes;
+    if (!raw) return;
+    const report = await runPreFlightAudit(
+      toolActiveFile.name,
+      raw,
+      toolActiveFile.kind,
+      toolActiveFile.dimensions
+    );
+    setPreFlightReport(report);
+  };
+
+  // Part 2 Function 3 & Original Functions B/C: Custom Named Presets & Portable Workspace Recipe
+  const handleSaveNamedPreset = (name: string) => {
+    if (!requireAuthForAction('save custom named presets')) return;
+    const item: SavedNamedToolPreset = {
+      id: `preset-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      toolId: activeTool.id,
+      name,
+      updatedAt: new Date().toLocaleTimeString(),
+      params: { ...toolParams },
+    };
+    setCustomNamedToolPresets((prev) => ({
+      ...prev,
+      [activeTool.id]: [item, ...(prev[activeTool.id] || []).slice(0, 9)],
+    }));
+    pushToast(`Saved preset "${name}" for #${activeTool.number} ${activeTool.name}`, 'success');
+  };
+
+  const handleApplyNamedPreset = (preset: SavedNamedToolPreset) => {
+    setParamsByToolId((prev) => ({
+      ...prev,
+      [preset.toolId]: { ...preset.params },
+    }));
+    pushToast(`Applied preset "${preset.name}"`, 'success');
+  };
+
+  const handleDeleteNamedPreset = (presetId: string) => {
+    if (!requireAuthForAction('delete saved presets')) return;
+    setCustomNamedToolPresets((prev) => ({
+      ...prev,
+      [activeTool.id]: (prev[activeTool.id] || []).filter((p) => p.id !== presetId),
+    }));
+    pushToast('Removed saved preset', 'info');
+  };
+
+  const handleExportRecipe = () => {
+    if (!requireAuthForAction('export workspace recipes')) return;
+    const rawJson = buildWorkspaceRecipeJson({
+      pinnedToolIds,
+      customNamedToolPresets,
+      customPipelinePresets,
+      outputFilenameRule,
+    });
+    const bytes = new TextEncoder().encode(rawJson);
+    triggerDownloadBytes(
+      `forma_workspace_recipe_${new Date().toISOString().slice(0, 10)}.forma-recipe.json`,
+      'application/json',
+      bytes
+    );
+    pushToast('Exported portable Workspace Recipe Snapshot', 'success');
+  };
+
+  const handleImportRecipeFile = async (file: File) => {
+    if (!requireAuthForAction('import workspace recipes')) return;
+    try {
+      const text = await file.text();
+      const recipe = parseWorkspaceRecipeJson(text);
+      setPinnedToolIds(recipe.pinnedToolIds);
+      setCustomNamedToolPresets(recipe.customNamedToolPresets);
+      setCustomPipelinePresets(recipe.customPipelinePresets);
+      setOutputFilenameRule(recipe.outputFilenameRule);
+      pushToast(`Imported Workspace Recipe (${recipe.pinnedToolIds.length} pinned tools)`, 'success');
+    } catch (err: any) {
+      pushToast(err?.message || 'Unable to parse Workspace Recipe file.', 'warning');
     }
   };
 
@@ -1642,12 +2434,13 @@ function FormaStudioWorkspace() {
     }
   };
 
-  // Explicit Cross-Tool Output Handoff (Zero Passive Sharing)
-  const handleSendOutputToTool = async () => {
+  // Explicit Cross-Tool Output Handoff & Tool-to-Tool Chaining ("Continue in Another Tool")
+  const handleSendOutputToTool = async (overrideToolId?: string) => {
+    const resolvedTargetId = overrideToolId ?? handoffTargetToolId;
     const destTool =
-      handoffTargetToolId === 'current'
+      resolvedTargetId === 'current'
         ? activeTool
-        : [...PDF_TOOLS, ...IMAGE_TOOLS].find((t) => t.id === handoffTargetToolId) || activeTool;
+        : [...PDF_TOOLS, ...IMAGE_TOOLS].find((t) => t.id === resolvedTargetId) || activeTool;
 
     if (activeSection === 'pdf' && toolPdfResult && toolPdfResult.mimeType === 'application/pdf') {
       const extractedText = await extractTextFromPdfBytes(toolPdfResult.outputBytes);
@@ -1681,6 +2474,7 @@ function FormaStudioWorkspace() {
       });
       if (destTool.id !== activeTool.id) {
         handleSelectTool(destTool);
+        pushToast(`Chained PDF output into #${destTool.number} ${destTool.name}`, 'success');
       }
     } else if (activeSection === 'image' && toolImageResult) {
       const canImg =
@@ -1716,6 +2510,7 @@ function FormaStudioWorkspace() {
       });
       if (destTool.id !== activeTool.id) {
         handleSelectTool(destTool);
+        pushToast(`Chained image output into #${destTool.number} ${destTool.name}`, 'success');
       }
     }
   };
@@ -1805,6 +2600,7 @@ function FormaStudioWorkspace() {
 
   // Customizable Sequential Pipeline Runner
   const handleExecutePipeline = async (steps: PipelineStepInstance[]) => {
+    if (!requireAuthForAction('run pipelines and generate outputs')) return;
     setIsProcessing(true);
     setErrorMessage(null);
     const t0 = performance.now();
@@ -2015,6 +2811,16 @@ function FormaStudioWorkspace() {
       ? EXTRA_TOOLS
       : PDF_TOOLS;
 
+  const handleStepTool = (delta: -1 | 1) => {
+    if (activeStudioTools.length === 0) return;
+    const curIdx = activeStudioTools.findIndex((t) => t.id === activeTool.id);
+    const nextIdx =
+      curIdx < 0
+        ? 0
+        : (curIdx + delta + activeStudioTools.length) % activeStudioTools.length;
+    handleSelectTool(activeStudioTools[nextIdx]);
+  };
+
   const filteredTools = activeStudioTools.filter((tool) => {
     const matchesCat = selectedCategoryId === 'all' || tool.categoryId === selectedCategoryId;
     const q = sidebarQuery.trim().toLowerCase();
@@ -2040,7 +2846,7 @@ function FormaStudioWorkspace() {
   const renderToolListItems = () => (
     <>
       {pinnedToolsList.length > 0 && !sidebarQuery.trim() && (
-        <div className="bg-amber-50/50 dark:bg-amber-950/20 border-b border-amber-200/70 dark:border-amber-900/40 py-1.5">
+        <div className="bg-amber-50/60 dark:bg-amber-950/20 border-b border-amber-200/70 dark:border-amber-900/40 py-1.5">
           <div className="px-3.5 py-1 flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-amber-700 dark:text-amber-400 font-bold">
             <span className="flex items-center gap-1">
               <Star className="w-3 h-3 fill-amber-400 text-amber-500" />
@@ -2049,6 +2855,7 @@ function FormaStudioWorkspace() {
           </div>
           {pinnedToolsList.map((tool) => {
             const isSelected = activeTool.id === tool.id && viewMode === 'workbench';
+            const isPulsing = pinPulseToolId === tool.id;
             return (
               <div
                 key={`pinned-${tool.id}`}
@@ -2061,27 +2868,41 @@ function FormaStudioWorkspace() {
                     handleSelectTool(tool);
                   }
                 }}
-                className={`w-full text-left px-3.5 py-2 transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                className={`relative isolate mx-2 my-0.5 rounded-xl px-2.5 py-1.5 transition-colors flex items-center justify-between gap-2 cursor-pointer group z-10 ${
                   isSelected
-                    ? 'bg-amber-100/80 dark:bg-amber-900/40 text-amber-900 dark:text-amber-200'
-                    : 'hover:bg-amber-100/40 dark:hover:bg-amber-950/40 text-slate-800 dark:text-slate-200'
+                    ? 'font-bold text-amber-900 dark:text-amber-100'
+                    : 'hover:bg-slate-100/80 dark:hover:bg-slate-800/60 text-slate-800 dark:text-slate-200'
                 }`}
               >
-                <div className="min-w-0">
-                  <div className="text-[10px] text-amber-700/80 dark:text-amber-400/80 font-mono tabular-nums truncate">
-                    {tool.studio === 'extra' ? 'CALC' : tool.studio.toUpperCase()} #
+                {isSelected && (
+                  <motion.span
+                    layoutId="sidebar-pinned-pill"
+                    transition={{ type: 'spring', stiffness: 450, damping: 34 }}
+                    className="absolute inset-0 rounded-xl liquid-glass-pill-amber -z-10 pointer-events-none"
+                  />
+                )}
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-6 h-6 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 font-mono text-[10px] font-bold flex items-center justify-center shrink-0">
                     {String(tool.number).padStart(2, '0')}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-[10px] text-amber-700/80 dark:text-amber-400/80 font-mono tabular-nums truncate">
+                      {tool.studio === 'extra' ? 'CALC' : tool.studio.toUpperCase()}
+                    </div>
+                    <div className="text-xs font-semibold truncate">{tool.name}</div>
                   </div>
-                  <div className="text-xs font-semibold truncate">{tool.name}</div>
                 </div>
-                <button
+                <motion.button
+                  whileTap={{ scale: 0.84 }}
                   type="button"
                   onClick={(e) => togglePinTool(tool.id, e)}
                   aria-label={`Unpin ${tool.name}`}
-                  className="p-1 text-amber-500 hover:text-amber-600 rounded shrink-0"
+                  className={`p-1 text-amber-500 hover:text-amber-600 rounded-full shrink-0 ${
+                    isPulsing ? 'liquid-bubble-pop' : ''
+                  }`}
                 >
-                  <Star className="w-3.5 h-3.5 fill-amber-400" />
-                </button>
+                  <Star className="w-3.5 h-3.5 fill-amber-400 icon-spring" />
+                </motion.button>
               </div>
             );
           })}
@@ -2091,6 +2912,13 @@ function FormaStudioWorkspace() {
       {filteredTools.map((tool) => {
         const isSelected = activeTool.id === tool.id && viewMode === 'workbench';
         const isPinned = pinnedToolIds.includes(tool.id);
+        const isPulsing = pinPulseToolId === tool.id;
+        const activeGlass =
+          activeSection === 'pdf'
+            ? 'liquid-glass-pill-blue'
+            : activeSection === 'image'
+            ? 'liquid-glass-pill-indigo'
+            : 'liquid-glass-pill-emerald';
         return (
           <div
             key={tool.id}
@@ -2103,38 +2931,59 @@ function FormaStudioWorkspace() {
                 handleSelectTool(tool);
               }
             }}
-            className={`w-full text-left px-3.5 py-2.5 transition-colors flex items-start justify-between gap-2 cursor-pointer ${
+            className={`relative isolate mx-2 my-0.5 rounded-xl px-2.5 py-2 transition-colors flex items-center justify-between gap-2 cursor-pointer group z-10 ${
               isSelected
-                ? activeSection === 'pdf'
-                  ? 'bg-blue-50/90 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
-                  : activeSection === 'image'
-                  ? 'bg-indigo-50/90 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300'
-                  : 'bg-emerald-50/90 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
-                : 'hover:bg-slate-50 dark:hover:bg-slate-800/50 text-slate-800 dark:text-slate-200'
+                ? 'font-bold'
+                : 'hover:bg-slate-100/80 dark:hover:bg-slate-800/60 text-slate-800 dark:text-slate-200'
             }`}
           >
-            <div className="min-w-0">
-              <div className="text-[11px] text-slate-400 dark:text-slate-500 font-mono tabular-nums truncate">
-                #{String(tool.number).padStart(2, '0')} · {tool.categoryName}
+            {isSelected && (
+              <motion.span
+                layoutId="sidebar-active-pill"
+                transition={{ type: 'spring', stiffness: 450, damping: 34 }}
+                className={`absolute inset-0 rounded-xl -z-10 pointer-events-none ${activeGlass}`}
+              />
+            )}
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span
+                className={`w-6 h-6 rounded-full font-mono text-[10px] font-bold flex items-center justify-center shrink-0 transition-colors ${
+                  isSelected
+                    ? activeSection === 'pdf'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : activeSection === 'image'
+                      ? 'bg-indigo-600 text-white shadow-xs'
+                      : 'bg-emerald-600 text-white shadow-xs'
+                    : 'bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                {String(tool.number).padStart(2, '0')}
+              </span>
+              <div className="min-w-0">
+                <div className="text-[10px] text-slate-400 dark:text-slate-400 font-mono truncate">
+                  {tool.categoryName}
+                </div>
+                <div className="text-xs font-semibold truncate mt-0.5">{tool.name}</div>
               </div>
-              <div className="text-xs font-semibold truncate mt-0.5">{tool.name}</div>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0 mt-0.5">
-              <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500 uppercase">
+            <div className="flex items-center gap-1 shrink-0">
+              <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400 uppercase px-1.5 py-0.5 rounded-full bg-slate-100/90 dark:bg-slate-800/80">
                 {tool.studio === 'extra' ? 'LIVE' : `.${tool.outputExt}`}
               </span>
-              <button
+              <motion.button
+                whileTap={{ scale: 0.84 }}
                 type="button"
                 onClick={(e) => togglePinTool(tool.id, e)}
                 aria-label={isPinned ? `Unpin ${tool.name}` : `Pin ${tool.name}`}
-                className={`p-1 rounded transition-colors ${
+                className={`p-1 rounded-full transition-colors ${
+                  isPulsing ? 'liquid-bubble-pop' : ''
+                } ${
                   isPinned
                     ? 'text-amber-500 hover:text-amber-600'
                     : 'text-slate-300 dark:text-slate-600 hover:text-amber-400'
                 }`}
               >
-                <Star className={`w-3.5 h-3.5 ${isPinned ? 'fill-amber-400' : ''}`} />
-              </button>
+                <Star className={`w-3.5 h-3.5 icon-spring ${isPinned ? 'fill-amber-400' : ''}`} />
+              </motion.button>
             </div>
           </div>
         );
@@ -2142,17 +2991,13 @@ function FormaStudioWorkspace() {
     </>
   );
 
-  // Mandatory Full-Screen Login Gate when user === null
+  // Mandatory Full-Screen Login Gate when user === null and not in Guest Mode
   if (authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100">
-        <div className="flex flex-col items-center gap-3">
-          <img
-            src="./assets/aistudio/1794833140188_119f9ad8.png"
-            alt="Forma Studio Logo"
-            referrerPolicy="no-referrer"
-            className="w-11 h-11 rounded-xl object-cover shadow-md border border-slate-200 dark:border-slate-800"
-          />
+      <div className="min-h-screen flex items-center justify-center relative text-slate-900 dark:text-slate-100">
+        <div className="studio-backdrop" />
+        <div className="glass-card rounded-2xl px-8 py-7 flex flex-col items-center gap-3.5">
+          <AnimatedOrbitalLogo size="lg" />
           <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
             Initializing Forma Studio Security Gate...
           </div>
@@ -2161,21 +3006,36 @@ function FormaStudioWorkspace() {
     );
   }
 
-  if (!user) {
+  if (!user && !isGuest) {
     return (
       <AuthModal
         mode="fullscreen-gate"
         isDark={isDark}
-        onToggleTheme={() => setIsDark((d) => !d)}
+        onToggleTheme={handleCycleThemeMode}
         onSuccessToast={(msg) => pushToast(msg, 'success')}
       />
     );
   }
 
-  const userInitial = (user.displayName || user.email || 'U').trim().charAt(0).toUpperCase();
+  const userInitial = isGuest
+    ? 'G'
+    : (user?.displayName || user?.email || 'U').trim().charAt(0).toUpperCase();
 
   return (
-    <div className="min-h-screen flex flex-col overflow-x-hidden max-w-full bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen flex flex-col overflow-x-hidden max-w-full relative text-slate-900 dark:text-slate-100">
+      <div className="studio-backdrop" />
+
+      {/* Section 5 Self-Initiated UI Micro-Interaction: Top Live Scroll Progress Hairline */}
+      <div
+        aria-hidden="true"
+        className="fixed top-0 left-0 right-0 h-[2.5px] z-50 pointer-events-none bg-transparent"
+      >
+        <div
+          className="h-full bg-gradient-to-r from-blue-500 via-indigo-500 to-emerald-500 transition-[width] duration-150 ease-out"
+          style={{ width: `${workbenchScrollProgress}%` }}
+        />
+      </div>
+
       {/* Hidden Input Elements */}
       <input
         ref={fileInputRef}
@@ -2193,11 +3053,11 @@ function FormaStudioWorkspace() {
         className="hidden"
       />
 
-      {/* Single Unified Top Navigation Bar */}
-      <header className="w-full px-3 sm:px-4 lg:px-5 py-2.5 bg-white dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30">
-        <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-2">
-          {/* Left: Mobile Drawer Trigger + Wordmark */}
-          <div className="flex items-center gap-2 shrink-0">
+      {/* Floating Unified Top Navigation Bar */}
+      <header className="mx-2 sm:mx-3 mt-2 sm:mt-2.5 px-2.5 sm:px-3.5 lg:px-4 py-1.5 rounded-2xl glass-panel border sticky top-2 z-30">
+        <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+          {/* Left: Mobile Drawer Trigger + Animated Circular Orbital Logo */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0">
             {(activeSection === 'pdf' ||
               activeSection === 'image' ||
               activeSection === 'extra') && (
@@ -2205,9 +3065,9 @@ function FormaStudioWorkspace() {
                 type="button"
                 onClick={() => setIsMobileToolDrawerOpen(true)}
                 aria-label="Open tool directory drawer"
-                className="lg:hidden p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="md:hidden p-2 rounded-xl glass-well text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition-colors group shrink-0"
               >
-                <Menu className="w-4 h-4" />
+                <Menu className="w-4 h-4 icon-spring" />
               </button>
             )}
             <a
@@ -2216,121 +3076,161 @@ function FormaStudioWorkspace() {
                 e.preventDefault();
                 handleStudioSwitch('pdf');
               }}
-              className="flex items-center gap-2 text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0 font-display"
+              className="flex items-center gap-2 text-sm xl:text-base font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0 font-display group"
             >
-              <img
-                src="./assets/aistudio/1794833140188_119f9ad8.png"
-                alt="Forma Studio Logo"
-                referrerPolicy="no-referrer"
-                className="w-7 h-7 rounded-lg object-cover shrink-0 border border-slate-200 dark:border-slate-800"
-              />
-              <span>Forma Studio</span>
+              <AnimatedOrbitalLogo size="sm" />
+              <span className="md:hidden lg:inline">Forma Studio</span>
+              <span className="hidden md:inline lg:hidden">Forma</span>
             </a>
           </div>
 
-          {/* Center: Unified 5-Tab Studio Switcher Navigation (Compact labels on Mobile/Tablet < 1024px, Full labels on Desktop) */}
+          {/* Center (Tablet & Desktop >= 768px): Unified 5-Tab Studio Switcher with Liquid Glass Pill */}
           <nav
             aria-label="Primary studio navigation"
-            className="order-3 lg:order-2 w-full lg:w-auto flex items-center gap-1 overflow-x-auto lg:overflow-visible py-1 lg:py-0 text-xs font-semibold"
+            className="hidden md:flex items-center gap-0.5 lg:gap-1 p-1 rounded-full glass-well text-[11px] xl:text-xs font-semibold border border-slate-200/60 dark:border-slate-800/70"
           >
-            <button
-              type="button"
-              onClick={() => handleStudioSwitch('pdf')}
-              className={`px-2 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                activeSection === 'pdf'
-                  ? 'bg-blue-600 text-white'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <FileText className="w-3.5 h-3.5" />
-              <span className="lg:hidden">PDF</span>
-              <span className="hidden lg:inline">PDF Studio ({PDF_TOOLS.length})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleStudioSwitch('image')}
-              className={`px-2 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                activeSection === 'image'
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <ImageIcon className="w-3.5 h-3.5" />
-              <span className="lg:hidden">Image</span>
-              <span className="hidden lg:inline">Image Studio ({IMAGE_TOOLS.length})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleStudioSwitch('extra')}
-              className={`px-2 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                activeSection === 'extra'
-                  ? 'bg-emerald-600 text-white'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <Calculator className="w-3.5 h-3.5" />
-              <span className="lg:hidden">Calc &amp; Convert</span>
-              <span className="hidden lg:inline">Calculator and Converter Studio ({EXTRA_TOOLS.length})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleStudioSwitch('pipelines')}
-              className={`px-2 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                activeSection === 'pipelines'
-                  ? 'bg-blue-600 text-white'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <Layers className="w-3.5 h-3.5" />
-              <span className="lg:hidden">Pipelines</span>
-              <span className="hidden lg:inline">Pipelines (#57)</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleStudioSwitch('system')}
-              className={`px-2 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                activeSection === 'system'
-                  ? 'bg-blue-600 text-white'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <Activity className="w-3.5 h-3.5" />
-              <span className="lg:hidden">History</span>
-              <span className="hidden lg:inline">History &amp; Logs</span>
-            </button>
+            {(
+              [
+                {
+                  id: 'pdf' as const,
+                  icon: FileText,
+                  shortLabel: 'PDF',
+                  compactLabel: `PDF (${PDF_TOOLS.length})`,
+                  fullLabel: `PDF Studio (${PDF_TOOLS.length})`,
+                  pillClass: 'liquid-glass-pill-blue',
+                  activeTextClass: 'text-blue-700 dark:text-blue-50 font-bold',
+                },
+                {
+                  id: 'image' as const,
+                  icon: ImageIcon,
+                  shortLabel: 'Image',
+                  compactLabel: `Image (${IMAGE_TOOLS.length})`,
+                  fullLabel: `Image Studio (${IMAGE_TOOLS.length})`,
+                  pillClass: 'liquid-glass-pill-indigo',
+                  activeTextClass: 'text-indigo-700 dark:text-indigo-50 font-bold',
+                },
+                {
+                  id: 'extra' as const,
+                  icon: Calculator,
+                  shortLabel: 'Calc',
+                  compactLabel: `Calc (${EXTRA_TOOLS.length})`,
+                  fullLabel: `Calculator & Converter (${EXTRA_TOOLS.length})`,
+                  pillClass: 'liquid-glass-pill-emerald',
+                  activeTextClass: 'text-emerald-700 dark:text-emerald-50 font-bold',
+                },
+                {
+                  id: 'pipelines' as const,
+                  icon: Layers,
+                  shortLabel: 'Flows',
+                  compactLabel: 'Pipelines',
+                  fullLabel: 'Pipelines (#57)',
+                  pillClass: 'liquid-glass-pill-blue',
+                  activeTextClass: 'text-blue-700 dark:text-blue-50 font-bold',
+                },
+                {
+                  id: 'system' as const,
+                  icon: Activity,
+                  shortLabel: 'Logs',
+                  compactLabel: 'History',
+                  fullLabel: 'History & Logs',
+                  pillClass: 'liquid-glass-pill-blue',
+                  activeTextClass: 'text-blue-700 dark:text-blue-50 font-bold',
+                },
+              ] as const
+            ).map((tab) => {
+              const IconComp = tab.icon;
+              const isActive = activeSection === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => handleStudioSwitch(tab.id)}
+                  className={`relative isolate px-2.5 xl:px-3 py-1.5 rounded-full transition-colors flex items-center gap-1 lg:gap-1.5 whitespace-nowrap shrink-0 z-10 group ${
+                    isActive
+                      ? tab.activeTextClass
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="studio-nav-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.85 }}
+                      className={`absolute inset-0 rounded-full -z-10 pointer-events-none ${tab.pillClass}`}
+                    />
+                  )}
+                  <IconComp className="w-3.5 h-3.5 icon-spring shrink-0" />
+                  <span className="xl:hidden">{tab.shortLabel}</span>
+                  <span className="hidden xl:inline 2xl:hidden">{tab.compactLabel}</span>
+                  <span className="hidden 2xl:inline">{tab.fullLabel}</span>
+                </button>
+              );
+            })}
           </nav>
 
-          {/* Right: View Switcher, Theme Toggle, Quick Search & Compact User Profile / Sign Out */}
-          <div className="order-2 lg:order-3 flex items-center gap-1.5 shrink-0">
+          {/* Right: View Switcher, Alerts, Theme, Quick Search, Settings & User/Guest */}
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             {(activeSection === 'pdf' ||
               activeSection === 'image' ||
               activeSection === 'extra') && (
-              <div className="hidden sm:flex items-center gap-1 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700">
+              <>
                 <button
                   type="button"
-                  onClick={() => setViewMode('workbench')}
-                  className={`px-2 py-1 text-xs font-medium rounded-md flex items-center gap-1 whitespace-nowrap shrink-0 ${
-                    viewMode === 'workbench'
-                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  <Sliders className="w-3 h-3" />
-                  <span>Workbench</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('directory')}
-                  className={`px-2 py-1 text-xs font-medium rounded-md flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                  onClick={() =>
+                    setViewMode((vm) => (vm === 'directory' ? 'workbench' : 'directory'))
+                  }
+                  aria-label="Toggle All Tools Catalog"
+                  data-testid="mobile-catalog-toggle"
+                  className={`md:hidden p-2 rounded-full text-xs font-semibold flex items-center gap-1 shrink-0 transition-all tactile-press ${
                     viewMode === 'directory'
-                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400'
+                      ? 'liquid-glass-pill-blue font-bold'
+                      : 'glass-well text-slate-700 dark:text-slate-200'
                   }`}
                 >
-                  <Grid className="w-3 h-3" />
-                  <span>All Tools</span>
+                  <Grid className="w-3.5 h-3.5 icon-spring" />
                 </button>
-              </div>
+
+                <div className="hidden md:flex items-center gap-0.5 lg:gap-1 p-0.5 glass-well rounded-full relative border border-slate-200/60 dark:border-slate-800/70">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('workbench')}
+                    className={`relative isolate px-2.5 py-1 text-xs font-semibold rounded-full flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors z-10 group ${
+                      viewMode === 'workbench'
+                        ? 'text-slate-900 dark:text-white'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {viewMode === 'workbench' && (
+                      <motion.span
+                        layoutId="view-mode-pill"
+                        transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.85 }}
+                        className="absolute inset-0 liquid-glass-pill-neutral rounded-full -z-10 pointer-events-none"
+                      />
+                    )}
+                    <Sliders className="w-3 h-3 icon-spring" />
+                    <span className="hidden lg:inline">Workbench</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('directory')}
+                    data-testid="header-all-tools-button"
+                    className={`relative isolate px-2.5 py-1 text-xs font-semibold rounded-full flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors z-10 group ${
+                      viewMode === 'directory'
+                        ? 'text-slate-900 dark:text-white'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {viewMode === 'directory' && (
+                      <motion.span
+                        layoutId="view-mode-pill"
+                        transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.85 }}
+                        className="absolute inset-0 liquid-glass-pill-neutral rounded-full -z-10 pointer-events-none"
+                      />
+                    )}
+                    <Grid className="w-3 h-3 icon-spring" />
+                    <span className="hidden lg:inline">All Tools</span>
+                  </button>
+                </div>
+              </>
             )}
 
             <button
@@ -2347,211 +3247,444 @@ function FormaStudioWorkspace() {
                   : 'Enable Completion Alerts for PDF, Image & Pipeline jobs'
               }
               data-testid="toggle-completion-alerts-button"
-              className={`p-1.5 sm:px-2 sm:py-1.5 text-xs font-medium border rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+              className={`hidden xl:flex p-1.5 sm:px-2.5 sm:py-1.5 text-xs font-semibold rounded-full items-center gap-1.5 transition-all whitespace-nowrap shrink-0 group ${
                 completionAlertsEnabled
-                  ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
-                  : 'text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700'
+                  ? 'liquid-glass-pill-emerald'
+                  : 'glass-well text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800'
               }`}
             >
               {completionAlertsEnabled ? (
-                <Bell className="w-3.5 h-3.5 text-emerald-500" />
+                <span className="relative flex items-center justify-center">
+                  <Bell className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-300 icon-spring" />
+                  <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                </span>
               ) : (
-                <BellOff className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                <BellOff className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 icon-spring" />
               )}
               <span className="hidden 2xl:inline">
-                {completionAlertsEnabled ? 'Alerts On' : 'Enable Alerts'}
+                {completionAlertsEnabled ? 'Alerts On' : 'Alerts'}
               </span>
             </button>
 
             <button
               type="button"
-              onClick={() => setIsDark((d) => !d)}
-              aria-label={isDark ? 'Switch to Daylight Mode' : 'Switch to Precision Dark Mode'}
-              className="p-1.5 sm:px-2 sm:py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              onClick={handleCycleThemeMode}
+              aria-label={`Studio Theme: ${themeMode} (click to switch Light / Dark / System)`}
+              title={`Theme: ${themeMode.toUpperCase()} — click to cycle Light / Dark / System`}
+              data-testid="header-theme-toggle"
+              className="hidden sm:flex p-1.5 lg:px-2.5 lg:py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 glass-well hover:bg-white dark:hover:bg-slate-800 rounded-full items-center gap-1.5 transition-all whitespace-nowrap shrink-0 group"
             >
-              {isDark ? (
-                <Sun className="w-3.5 h-3.5 text-amber-400" />
+              {themeMode === 'system' ? (
+                <Monitor className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 icon-spring" />
+              ) : isDark ? (
+                <Sun className="w-3.5 h-3.5 text-amber-400 icon-spring" />
               ) : (
-                <Moon className="w-3.5 h-3.5 text-slate-600" />
+                <Moon className="w-3.5 h-3.5 text-slate-600 icon-spring" />
               )}
-              <span className="hidden 2xl:inline">{isDark ? 'Daylight' : 'Dark'}</span>
+              <span className="hidden 2xl:inline capitalize">{themeMode}</span>
             </button>
 
             <button
               type="button"
-              onClick={() => setIsSearchOpen(true)}
-              aria-label="Quick Search (Cmd+K)"
-              className="px-2.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              onClick={() => setIsSmartDropOpen(true)}
+              aria-label="Smart Universal File Drop & Auto-Detector"
+              title="Smart Drop any file to auto-match best tools"
+              data-testid="open-smart-drop-button"
+              className="hidden lg:flex px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 glass-well hover:bg-white dark:hover:bg-slate-800 rounded-full items-center gap-1.5 transition-all whitespace-nowrap shrink-0 tactile-press group"
             >
-              <Search className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Search (Cmd+K)</span>
+              <Zap className="w-3.5 h-3.5 text-indigo-500 icon-spring" />
+              <span className="hidden xl:inline">Smart Drop</span>
             </button>
 
-            {/* Compact User Profile Avatar + Sign Out Control (Fits cleanly at 360px+) */}
-            <div className="relative">
+            {pwaInstall.canPromptNativeInstall && !pwaInstall.isPwaInstalled && (
               <button
                 type="button"
-                onClick={() => setIsUserMenuOpen((prev) => !prev)}
-                aria-label="Open account menu"
-                data-testid="user-profile-menu-button"
-                className="p-1 sm:px-2 sm:py-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 transition-colors shrink-0"
+                onClick={handleTriggerPwaInstall}
+                data-testid="header-install-pwa-button"
+                className="hidden lg:flex px-2.5 py-1.5 text-xs font-bold liquid-glass-pill-emerald rounded-full items-center gap-1.5 whitespace-nowrap shrink-0 tactile-press group"
               >
-                <span className="w-6 h-6 rounded-md bg-blue-600 text-white font-mono text-xs font-bold flex items-center justify-center shrink-0">
-                  {userInitial}
-                </span>
-                <span className="hidden xl:inline max-w-[96px] 2xl:max-w-[140px] truncate">
-                  {user.displayName || user.email}
-                </span>
+                <Download className="w-3.5 h-3.5 icon-spring" />
+                <span>Install App</span>
               </button>
+            )}
 
-              {isUserMenuOpen && (
-                <div className="absolute right-0 mt-2 w-64 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl p-3 z-50 space-y-2.5">
-                  <div className="pb-2 border-b border-slate-100 dark:border-slate-800">
-                    <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                      {user.displayName || 'Authenticated User'}
-                    </div>
-                    <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
-                      {user.email}
-                    </div>
-                    <div className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 mt-1 truncate">
-                      UID-Scoped Storage Active
-                    </div>
-                  </div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between font-mono">
-                    <span>Pinned Tools: {pinnedToolIds.length}</span>
-                    <span>Outputs: {completedOutputs.length}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleToggleCompletionAlerts}
-                    className={`w-full py-1.5 px-3 font-medium rounded-lg text-xs flex items-center justify-between transition-colors border ${
-                      completionAlertsEnabled
-                        ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-transparent'
-                    }`}
-                  >
-                    <span className="flex items-center gap-1.5">
-                      {completionAlertsEnabled ? (
-                        <Bell className="w-3.5 h-3.5 text-emerald-500" />
-                      ) : (
-                        <BellOff className="w-3.5 h-3.5 text-slate-400" />
-                      )}
-                      <span>Enable Completion Alerts</span>
-                    </span>
-                    <span className="font-mono text-[10px] font-bold">
-                      {completionAlertsEnabled ? 'ON' : 'OFF'}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFilesByToolId({});
-                      setSelectedIdsByToolId({});
-                      setActiveFileIdByToolId({});
-                      setResultByToolId({});
-                      setZipEntriesByToolId({});
-                      setImportedHistory([]);
-                      setCompletedOutputs([]);
-                      setAuditLogs([]);
-                      setPipelineFiles([]);
-                      setPipelineSummary(null);
-                      setPipelineLastResult(null);
-                      setIsUserMenuOpen(false);
-                      pushToast('Cleared workspace files and history for your account', 'info');
-                    }}
-                    className="w-full py-1.5 px-3 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium rounded-lg text-xs flex items-center justify-center gap-1.5 transition-colors"
-                  >
-                    <Trash2 className="w-3.5 h-3.5 text-slate-400" />
-                    <span>Clear Workspace History</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSignOut}
-                    data-testid="header-sign-out-button"
-                    className="w-full py-2 px-3 bg-rose-600 hover:bg-rose-500 text-white font-semibold rounded-lg text-xs flex items-center justify-center gap-1.5 transition-colors"
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                    <span>Sign Out &amp; Lock Workspace</span>
-                  </button>
-                </div>
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={() => setIsSearchOpen(true)}
+              aria-label="Quick Search & Command Palette (Cmd+K)"
+              data-testid="header-search-button"
+              className="p-2 lg:px-2.5 lg:py-1.5 text-xs font-semibold text-white btn-accent-blue rounded-full flex items-center gap-1.5 whitespace-nowrap shrink-0 tactile-press group"
+            >
+              <Search className="w-3.5 h-3.5 icon-spring" />
+              <span className="hidden lg:inline 2xl:hidden">Search</span>
+              <span className="hidden 2xl:inline">Command (Cmd+K)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsSettingsOpen(true)}
+              aria-label="Open Studio Settings"
+              title="Open Studio Settings"
+              data-testid="open-settings-button"
+              className="p-2 lg:px-2.5 lg:py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 glass-well hover:bg-white dark:hover:bg-slate-800 rounded-full flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 tactile-press group"
+            >
+              <Settings
+                className={`w-3.5 h-3.5 text-blue-600 dark:text-blue-400 ${
+                  isSettingsOpen ? 'icon-gear-active' : 'icon-gear-spin'
+                }`}
+              />
+              <span className="hidden xl:inline">Settings</span>
+            </button>
+
+            {isGuest ? (
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-[11px] font-mono text-amber-600 dark:text-amber-300">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+                  <span>Guest</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthGatePromptMessage(null);
+                    setIsGuestAuthModalOpen(true);
+                  }}
+                  data-testid="guest-sign-in-button"
+                  className="px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-white btn-accent-indigo rounded-xl whitespace-nowrap shrink-0 tactile-press"
+                >
+                  Sign In
+                </button>
+              </div>
+            ) : (
+              /* Full User Profile Avatar (photoURL + Initial Fallback) + Smooth Sliding Account Menu */
+              <div ref={userMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setIsUserMenuOpen((prev) => !prev)}
+                  aria-label="Open account menu"
+                  data-testid="user-profile-menu-button"
+                  className="p-1 sm:px-2 sm:py-1 glass-well hover:bg-white dark:hover:bg-slate-800 rounded-xl flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 transition-all shrink-0 tactile-press group"
+                >
+                  <UserAvatarBadge user={user} isGuest={isGuest} size="xs" />
+                  <span className="hidden xl:inline max-w-[96px] 2xl:max-w-[140px] truncate">
+                    {user?.displayName || user?.email}
+                  </span>
+                </button>
+
+                <AnimatePresence>
+                  {isUserMenuOpen && user && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -8, scale: 0.96 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -8, scale: 0.96 }}
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-1.5rem)] glass-card glass-specular rounded-2xl p-3.5 z-50 space-y-2.5 origin-top-right"
+                    >
+                      <div className="pb-2.5 border-b border-slate-200/80 dark:border-slate-800 flex items-center gap-3">
+                        <UserAvatarBadge user={user} isGuest={isGuest} size="md" />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                            {user.displayName || 'Authenticated User'}
+                          </div>
+                          <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                            {user.email}
+                          </div>
+                          <div className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 mt-0.5 flex items-center gap-1.5 truncate">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                            <span>
+                              {pwaInstall.isTwa
+                                ? 'Chrome Session Synced'
+                                : 'UID-Scoped Vault Active'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5 text-center text-[10px] font-mono">
+                        <div className="p-1.5 glass-well rounded-lg">
+                          <div className="font-bold text-slate-800 dark:text-slate-100">
+                            {pinnedToolIds.length}
+                          </div>
+                          <div className="text-slate-400">Pinned</div>
+                        </div>
+                        <div className="p-1.5 glass-well rounded-lg">
+                          <div className="font-bold text-slate-800 dark:text-slate-100">
+                            {recentToolIds.length}
+                          </div>
+                          <div className="text-slate-400">Recent</div>
+                        </div>
+                        <div className="p-1.5 glass-well rounded-lg">
+                          <div className="font-bold text-slate-800 dark:text-slate-100">
+                            {completedOutputs.length}
+                          </div>
+                          <div className="text-slate-400">Outputs</div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsUserMenuOpen(false);
+                          setIsSettingsOpen(true);
+                        }}
+                        className="w-full py-1.5 px-3 glass-well hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium rounded-xl text-xs flex items-center justify-center gap-1.5 transition-colors group"
+                      >
+                        <Settings className="w-3.5 h-3.5 text-blue-500 icon-gear-spin" />
+                        <span>Profile, Presets &amp; Settings</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleToggleCompletionAlerts}
+                        className={`w-full py-1.5 px-3 font-medium rounded-xl text-xs flex items-center justify-between transition-colors border group ${
+                          completionAlertsEnabled
+                            ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                            : 'glass-well text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        <span className="flex items-center gap-1.5">
+                          {completionAlertsEnabled ? (
+                            <Bell className="w-3.5 h-3.5 text-emerald-500 icon-spring" />
+                          ) : (
+                            <BellOff className="w-3.5 h-3.5 text-slate-400 icon-spring" />
+                          )}
+                          <span>Enable Completion Alerts</span>
+                        </span>
+                        <span className="font-mono text-[10px] font-bold">
+                          {completionAlertsEnabled ? 'ON' : 'OFF'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFilesByToolId({});
+                          setSelectedIdsByToolId({});
+                          setActiveFileIdByToolId({});
+                          setResultByToolId({});
+                          setZipEntriesByToolId({});
+                          setImportedHistory([]);
+                          setCompletedOutputs([]);
+                          setAuditLogs([]);
+                          setPipelineFiles([]);
+                          setPipelineSummary(null);
+                          setPipelineLastResult(null);
+                          setIsUserMenuOpen(false);
+                          pushToast('Cleared workspace files and history for your account', 'info');
+                        }}
+                        className="w-full py-1.5 px-3 glass-well hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium rounded-xl text-xs flex items-center justify-center gap-1.5 transition-colors group"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 text-slate-400 icon-spring" />
+                        <span>Clear Workspace History</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSignOut}
+                        data-testid="header-sign-out-button"
+                        className="w-full py-2 px-3 bg-rose-600 hover:bg-rose-500 text-white font-semibold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-colors group"
+                      >
+                        <LogOut className="w-3.5 h-3.5 icon-spring" />
+                        <span>Sign Out &amp; Lock Workspace</span>
+                      </button>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            )}
           </div>
         </div>
       </header>
 
-      {/* Mobile & Tablet Slide-Over Tool Drawer (< 1024px) */}
-      {isMobileToolDrawerOpen &&
-        (activeSection === 'pdf' ||
-          activeSection === 'image' ||
-          activeSection === 'extra') && (
-          <div
-            className="fixed inset-0 z-40 lg:hidden flex"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Mobile Studio Tool Drawer"
-          >
-            <div
-              className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs"
-              onClick={() => setIsMobileToolDrawerOpen(false)}
-            />
-            <aside className="relative z-10 w-80 max-w-[85vw] h-full bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col shadow-2xl">
-              <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                <span className="text-sm font-bold text-slate-900 dark:text-white">
-                  {activeSection === 'pdf'
-                    ? `PDF Studio (${PDF_TOOLS.length} Tools)`
-                    : activeSection === 'image'
-                    ? `Image Studio (${IMAGE_TOOLS.length} Tools)`
-                    : `Calculator and Converter Studio (${EXTRA_TOOLS.length})`}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setIsMobileToolDrawerOpen(false)}
-                  aria-label="Close tool drawer"
-                  className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="p-3.5 border-b border-slate-200 dark:border-slate-800 space-y-2.5">
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={sidebarQuery}
-                    onChange={(e) => setSidebarQuery(e.target.value)}
-                    placeholder={`Filter ${activeStudioTools.length} tools...`}
-                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400"
+      {/* Mobile Anchored Floating "04 — Name Pill" Liquid Glass Bottom Navigation Dock (< 768px) */}
+      <nav
+        aria-label="Mobile studio navigation dock"
+        className="md:hidden fixed bottom-2.5 inset-x-2.5 z-30 glass-panel border border-slate-200/75 dark:border-slate-800/80 rounded-full p-1.5 shadow-2xl"
+      >
+        <div className="flex items-center justify-between gap-1">
+          {(
+            [
+              {
+                id: 'pdf' as const,
+                icon: FileText,
+                label: 'PDF',
+                pillClass: 'liquid-glass-pill-blue',
+                activeTextClass: 'text-blue-700 dark:text-blue-50 font-bold',
+              },
+              {
+                id: 'image' as const,
+                icon: ImageIcon,
+                label: 'Image',
+                pillClass: 'liquid-glass-pill-indigo',
+                activeTextClass: 'text-indigo-700 dark:text-indigo-50 font-bold',
+              },
+              {
+                id: 'extra' as const,
+                icon: Calculator,
+                label: 'Calc',
+                pillClass: 'liquid-glass-pill-emerald',
+                activeTextClass: 'text-emerald-700 dark:text-emerald-50 font-bold',
+              },
+              {
+                id: 'pipelines' as const,
+                icon: Layers,
+                label: 'Flows',
+                pillClass: 'liquid-glass-pill-blue',
+                activeTextClass: 'text-blue-700 dark:text-blue-50 font-bold',
+              },
+              {
+                id: 'system' as const,
+                icon: Activity,
+                label: 'Logs',
+                pillClass: 'liquid-glass-pill-blue',
+                activeTextClass: 'text-blue-700 dark:text-blue-50 font-bold',
+              },
+            ] as const
+          ).map((tab) => {
+            const IconComp = tab.icon;
+            const isActive = activeSection === tab.id;
+            return (
+              <motion.button
+                key={tab.id}
+                layout
+                transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.8 }}
+                type="button"
+                aria-label={tab.label}
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => handleStudioSwitch(tab.id)}
+                className={`relative isolate h-10 rounded-full flex items-center justify-center text-xs transition-colors z-10 group shrink-0 ${
+                  isActive
+                    ? `flex-[2.2] px-3 gap-1.5 ${tab.activeTextClass}`
+                    : 'flex-1 px-2 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {isActive && (
+                  <motion.span
+                    layoutId="mobile-dock-pill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.82 }}
+                    className={`absolute inset-0 rounded-full -z-10 pointer-events-none ${tab.pillClass}`}
                   />
-                </div>
-                <select
-                  value={selectedCategoryId}
-                  onChange={(e) => setSelectedCategoryId(e.target.value)}
-                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-200"
-                >
-                  <option value="all">
-                    All {activeStudioCategories.length} Categories ({activeStudioTools.length} Tools)
-                  </option>
-                  {activeStudioCategories.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      0{cat.index}. {cat.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                )}
+                <IconComp className="w-4 h-4 icon-spring shrink-0 pointer-events-none" />
+                {isActive && (
+                  <motion.span
+                    initial={{ opacity: 0, width: 0 }}
+                    animate={{ opacity: 1, width: 'auto' }}
+                    transition={{ duration: 0.18 }}
+                    className="truncate leading-none whitespace-nowrap overflow-hidden pointer-events-none"
+                  >
+                    {tab.label}
+                  </motion.span>
+                )}
+              </motion.button>
+            );
+          })}
+        </div>
+      </nav>
 
-              <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60">
-                {renderToolListItems()}
-              </div>
-            </aside>
-          </div>
-        )}
+      {/* Mobile Smooth Sliding Tool Drawer (< 768px) */}
+      <AnimatePresence>
+        {isMobileToolDrawerOpen &&
+          (activeSection === 'pdf' ||
+            activeSection === 'image' ||
+            activeSection === 'extra') && (
+            <div
+              className="fixed inset-0 z-40 md:hidden flex"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Mobile Studio Tool Drawer"
+            >
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                className="fixed inset-0 bg-slate-950/65 backdrop-blur-sm"
+                onClick={() => setIsMobileToolDrawerOpen(false)}
+              />
+              <motion.aside
+                initial={{ x: '-100%' }}
+                animate={{ x: 0 }}
+                exit={{ x: '-100%' }}
+                transition={{ type: 'spring', stiffness: 380, damping: 36 }}
+                className="relative z-10 w-80 max-w-[85vw] h-full glass-panel border-r flex flex-col shadow-2xl"
+              >
+                <div className="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <AnimatedCircularIcon
+                      icon={
+                        activeSection === 'pdf'
+                          ? FileText
+                          : activeSection === 'image'
+                          ? ImageIcon
+                          : Calculator
+                      }
+                      tone={
+                        activeSection === 'pdf'
+                          ? 'blue'
+                          : activeSection === 'image'
+                          ? 'indigo'
+                          : 'emerald'
+                      }
+                      size="sm"
+                    />
+                    <span className="text-sm font-bold text-slate-900 dark:text-white truncate font-display">
+                      {activeSection === 'pdf'
+                        ? `PDF Studio (${PDF_TOOLS.length})`
+                        : activeSection === 'image'
+                        ? `Image Studio (${IMAGE_TOOLS.length})`
+                        : `Calculators (${EXTRA_TOOLS.length})`}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsMobileToolDrawerOpen(false)}
+                    aria-label="Close tool drawer"
+                    className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-xl glass-well group shrink-0"
+                  >
+                    <X className="w-4 h-4 icon-spring" />
+                  </button>
+                </div>
+
+                <div className="p-3.5 border-b border-slate-200/80 dark:border-slate-800 space-y-2.5">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={sidebarQuery}
+                      onChange={(e) => setSidebarQuery(e.target.value)}
+                      placeholder={`Filter ${activeStudioTools.length} tools...`}
+                      className="w-full glass-well rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+                    />
+                  </div>
+                  <select
+                    value={selectedCategoryId}
+                    onChange={(e) => setSelectedCategoryId(e.target.value)}
+                    className="w-full glass-well rounded-xl px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-200 focus:outline-none"
+                  >
+                    <option value="all">
+                      All {activeStudioCategories.length} Categories ({activeStudioTools.length} Tools)
+                    </option>
+                    {activeStudioCategories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        0{cat.index}. {cat.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex-1 overflow-y-auto py-1 pb-6">
+                  {renderToolListItems()}
+                </div>
+              </motion.aside>
+            </div>
+          )}
+      </AnimatePresence>
 
       {/* Main Content Area */}
-      <main className="flex-1 flex flex-col min-w-0 max-w-full">
+      <main className="flex-1 flex flex-col min-w-0 max-w-full pb-24 lg:pb-2">
         {activeSection === 'pipelines' ? (
-          <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+          <motion.div
+            key="view-pipelines"
+            initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
+            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className="max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-7"
+          >
             {errorMessage && (
               <div className="mb-4 p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl flex items-center justify-between gap-3 text-xs text-rose-800 dark:text-rose-200">
                 <div className="flex items-center gap-2">
@@ -2588,6 +3721,7 @@ function FormaStudioWorkspace() {
               }
               customPresets={customPipelinePresets}
               onSaveCustomPreset={(name, steps) => {
+                if (!requireAuthForAction('save custom pipeline presets')) return;
                 const preset: SavedPipelinePreset = {
                   id: `preset-${Date.now()}`,
                   name,
@@ -2598,13 +3732,22 @@ function FormaStudioWorkspace() {
                 pushToast(`Saved pipeline preset "${name}"`, 'success');
               }}
               onDeleteCustomPreset={(presetId) => {
+                if (!requireAuthForAction('delete pipeline presets')) return;
                 setCustomPipelinePresets((prev) => prev.filter((p) => p.id !== presetId));
                 pushToast('Deleted custom pipeline preset', 'info');
               }}
+              isGuestMode={isGuest}
+              onRequireLogin={requireAuthForAction}
             />
-          </div>
+          </motion.div>
         ) : activeSection === 'system' ? (
-          <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+          <motion.div
+            key="view-system"
+            initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
+            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className="max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-7"
+          >
             <SystemAndLogsView
               importedFiles={importedHistory}
               completedOutputs={completedOutputs}
@@ -2632,231 +3775,318 @@ function FormaStudioWorkspace() {
                 setCompletedOutputs([]);
                 setAuditLogs([]);
               }}
+              isGuestMode={isGuest}
+              onRequireLogin={requireAuthForAction}
             />
-          </div>
+          </motion.div>
         ) : (
-          /* PDF Studio (60 Tools) & Image Studio (49+ Tools) Responsive Layout */
-          <div className="flex-1 flex flex-col lg:flex-row min-w-0">
-            {/* Desktop Left Pane: Category & Tool Navigator (Hidden on < 1024px, uses Slide-Over Drawer) */}
-            <aside
-              aria-label="Studio tools sidebar"
-              className="hidden lg:flex lg:w-[270px] shrink-0 bg-white dark:bg-slate-900/70 border-r border-slate-200 dark:border-slate-800 flex-col lg:max-h-[calc(100vh-58px)] lg:sticky lg:top-[58px]"
-            >
-              <div className="p-3.5 border-b border-slate-200 dark:border-slate-800 space-y-2.5">
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={sidebarQuery}
-                    onChange={(e) => setSidebarQuery(e.target.value)}
-                    placeholder={`Filter ${activeStudioTools.length} ${
-                      activeSection === 'extra'
-                        ? 'Calculator & Converter'
-                        : activeSection.toUpperCase()
-                    } tools...`}
-                    aria-label="Filter tools in sidebar"
-                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-blue-500"
-                  />
-                </div>
+          /* PDF Studio, Image Studio & Calc Studio Responsive Layout */
+          <div className="flex-1 flex flex-col md:flex-row min-w-0">
+            {/* Tablet & Desktop Collapsible Left Sidebar (Collapses smoothly to icon rail or hides in Focus Canvas Mode) */}
+            {!isFocusCanvasMode && (
+              <aside
+                aria-label="Studio tools sidebar"
+                data-testid="desktop-collapsible-sidebar"
+                onMouseLeave={() => setHoveredRailToolId(null)}
+                className={`hidden md:flex shrink-0 glass-panel glass-specular border md:m-3 md:mr-0 md:rounded-2xl flex-col md:max-h-[calc(100vh-84px)] md:sticky md:top-[76px] transition-[width] duration-300 ease-out z-20 ${
+                  isSidebarCollapsed
+                    ? 'md:w-[68px] overflow-visible'
+                    : 'md:w-[238px] lg:w-[276px] overflow-hidden'
+                }`}
+              >
+                {isSidebarCollapsed ? (
+                  <div className="relative flex-1 flex flex-col items-center py-2.5 gap-2">
+                    <AnimatePresence>
+                      {hoveredRailToolId && (() => {
+                        const hoveredTool = filteredTools.find((t) => t.id === hoveredRailToolId);
+                        if (!hoveredTool) return null;
+                        const hoverPillClass =
+                          activeSection === 'pdf'
+                            ? 'liquid-glass-pill-blue'
+                            : activeSection === 'image'
+                            ? 'liquid-glass-pill-indigo'
+                            : 'liquid-glass-pill-emerald';
+                        return (
+                          <motion.div
+                            key={hoveredTool.id}
+                            initial={{ opacity: 0, x: -6, scale: 0.94 }}
+                            animate={{ opacity: 1, x: 0, scale: 1 }}
+                            exit={{ opacity: 0, x: -6, scale: 0.94 }}
+                            transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+                            className={`hidden md:flex items-center gap-1.5 absolute left-[calc(100%+10px)] top-3 z-40 px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap pointer-events-none shadow-lg ${hoverPillClass}`}
+                          >
+                            <span className="font-mono text-[10px] opacity-80">
+                              #{String(hoveredTool.number).padStart(2, '0')}
+                            </span>
+                            <span>{hoveredTool.name}</span>
+                          </motion.div>
+                        );
+                      })()}
+                    </AnimatePresence>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHoveredRailToolId(null);
+                        setIsSidebarCollapsed(false);
+                      }}
+                      aria-label="Expand sidebar"
+                      title="Expand sidebar"
+                      data-testid="sidebar-collapse-toggle"
+                      className="p-2 rounded-full glass-well text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors tactile-press"
+                    >
+                      <PanelLeftOpen className="w-4 h-4 icon-spring" />
+                    </button>
+                    <div className="flex-1 w-full overflow-y-auto flex flex-col items-center gap-1.5 px-1.5 py-1 no-scrollbar">
+                      {filteredTools.slice(0, 36).map((tool) => {
+                        const isSelected = activeTool.id === tool.id && viewMode === 'workbench';
+                        const railPillClass =
+                          activeSection === 'pdf'
+                            ? 'liquid-glass-pill-blue text-blue-700 dark:text-blue-50'
+                            : activeSection === 'image'
+                            ? 'liquid-glass-pill-indigo text-indigo-700 dark:text-indigo-50'
+                            : 'liquid-glass-pill-emerald text-emerald-700 dark:text-emerald-50';
+                        return (
+                          <button
+                            key={`rail-${tool.id}`}
+                            type="button"
+                            onClick={() => handleSelectTool(tool)}
+                            onMouseEnter={() => setHoveredRailToolId(tool.id)}
+                            title={`#${String(tool.number).padStart(2, '0')} ${tool.name}`}
+                            className={`relative isolate z-10 w-10 h-10 rounded-full font-mono text-[11px] font-bold flex items-center justify-center shrink-0 transition-colors ${
+                              isSelected
+                                ? activeSection === 'pdf'
+                                  ? 'text-blue-700 dark:text-blue-50'
+                                  : activeSection === 'image'
+                                  ? 'text-indigo-700 dark:text-indigo-50'
+                                  : 'text-emerald-700 dark:text-emerald-50'
+                                : 'glass-well text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                            }`}
+                          >
+                            {isSelected && (
+                              <motion.span
+                                layoutId="collapsed-rail-active-pill"
+                                transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.85 }}
+                                className={`absolute inset-0 rounded-full -z-10 pointer-events-none ${railPillClass}`}
+                              />
+                            )}
+                            {String(tool.number).padStart(2, '0')}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="p-3 border-b border-slate-200/80 dark:border-slate-800 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-mono uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 px-1 truncate">
+                          {activeSection === 'extra'
+                            ? 'Calc Directory'
+                            : `${activeSection.toUpperCase()} Tools`}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setIsSidebarCollapsed(true)}
+                          aria-label="Collapse sidebar to icon rail"
+                          title="Collapse sidebar"
+                          data-testid="sidebar-collapse-toggle"
+                          className="p-1.5 rounded-lg glass-well text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 transition-colors"
+                        >
+                          <PanelLeftClose className="w-3.5 h-3.5 icon-spring" />
+                        </button>
+                      </div>
 
-                <select
-                  aria-label="Select tool category"
-                  value={selectedCategoryId}
-                  onChange={(e) => setSelectedCategoryId(e.target.value)}
-                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-200"
-                >
-                  <option value="all">
-                    All {activeStudioCategories.length} Categories ({activeStudioTools.length} Tools)
-                  </option>
-                  {activeStudioCategories.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      0{cat.index}. {cat.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={sidebarQuery}
+                          onChange={(e) => setSidebarQuery(e.target.value)}
+                          placeholder={`Filter ${activeStudioTools.length} ${
+                            activeSection === 'extra'
+                              ? 'Calculator & Converter'
+                              : activeSection.toUpperCase()
+                          } tools...`}
+                          aria-label="Filter tools in sidebar"
+                          className="w-full glass-well rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+                        />
+                      </div>
 
-              <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60">
-                {renderToolListItems()}
-              </div>
-            </aside>
+                      <select
+                        aria-label="Select tool category"
+                        value={selectedCategoryId}
+                        onChange={(e) => setSelectedCategoryId(e.target.value)}
+                        className="w-full glass-well rounded-xl px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-200 focus:outline-none"
+                      >
+                        <option value="all">
+                          All {activeStudioCategories.length} Categories ({activeStudioTools.length} Tools)
+                        </option>
+                        {activeStudioCategories.map((cat) => (
+                          <option key={cat.id} value={cat.id}>
+                            0{cat.index}. {cat.name}
+                          </option>
+                        ))}
+                      </select>
+
+                      {(pinnedToolIds.length > 0 || recentToolIds.length > 0) && (
+                        <div className="pt-1 space-y-1">
+                          <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400 flex items-center justify-between">
+                            <span>Quick Access</span>
+                            <span>
+                              {pinnedToolIds.length > 0
+                                ? `${pinnedToolIds.length} pinned`
+                                : `${recentToolIds.length} recent`}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5">
+                            {[...pinnedToolIds, ...recentToolIds.filter((id) => !pinnedToolIds.includes(id))]
+                              .slice(0, 6)
+                              .map((qId) => {
+                                const found = [...PDF_TOOLS, ...IMAGE_TOOLS, ...EXTRA_TOOLS].find(
+                                  (t) => t.id === qId
+                                );
+                                if (!found) return null;
+                                const isPin = pinnedToolIds.includes(found.id);
+                                return (
+                                  <button
+                                    key={found.id}
+                                    type="button"
+                                    onClick={() => handleSelectTool(found)}
+                                    className={`px-2 py-0.5 text-[10px] font-mono rounded-full border whitespace-nowrap shrink-0 flex items-center gap-1 transition-all ${
+                                      activeTool.id === found.id
+                                        ? 'liquid-glass-pill-blue font-bold border-transparent'
+                                        : 'glass-well text-slate-600 dark:text-slate-300 hover:border-blue-500'
+                                    }`}
+                                  >
+                                    {isPin && <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />}
+                                    <span>#{found.number}</span>
+                                  </button>
+                                );
+                              })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto py-1">
+                      {renderToolListItems()}
+                    </div>
+                  </>
+                )}
+              </aside>
+            )}
 
             {/* Center & Right Stage */}
             {viewMode === 'directory' ? (
-              <div className="flex-1 p-4 sm:p-6 overflow-y-auto space-y-6 min-w-0">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
-                  <div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400">
-                      Complete Tool Catalog ·{' '}
-                      {activeSection === 'pdf'
-                        ? `${PDF_TOOLS.length} PDF Studio Tools`
-                        : activeSection === 'image'
-                        ? `${IMAGE_TOOLS.length} Image Studio Tools & ${ALL_312_FILTER_PRESETS.length} LUT Presets`
-                        : `${EXTRA_TOOLS.length} Offline Calculators, 2D Grapher, Unit Converters & Ciphers`}
+              <motion.div
+                key={`directory-${activeSection}`}
+                initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
+                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                className="flex-1 p-3 sm:p-5 overflow-y-auto space-y-4 min-w-0"
+              >
+                <div className="glass-card rounded-2xl p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <AnimatedCircularIcon
+                      icon={Grid}
+                      tone={
+                        activeSection === 'pdf'
+                          ? 'blue'
+                          : activeSection === 'image'
+                          ? 'indigo'
+                          : 'emerald'
+                      }
+                      size="sm"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-[11px] text-blue-600 dark:text-blue-400 font-mono truncate">
+                        Unified Studio Catalog · {allStudioTools.length} Tools ·{' '}
+                        {ALL_312_FILTER_PRESETS.length} Filter Presets
+                      </div>
+                      <h1 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-0.5 font-display truncate">
+                        All Forma Studio Tools
+                      </h1>
                     </div>
-                    <h1 className="text-2xl font-bold text-slate-900 dark:text-white mt-0.5">
-                      {activeSection === 'pdf'
-                        ? `PDF Studio — Complete ${PDF_TOOLS.length}-Tool Architecture`
-                        : activeSection === 'image'
-                        ? `Image Studio — Complete ${IMAGE_TOOLS.length}-Tool & ${ALL_312_FILTER_PRESETS.length}-Filter Architecture`
-                        : `Calculator and Converter Studio — ${EXTRA_TOOLS.length} Calculators, Graphing, Converters & Ciphers`}
-                    </h1>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <div className="relative">
-                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="text"
-                        value={directorySearchQuery}
-                        onChange={(e) => setDirectorySearchQuery(e.target.value)}
-                        placeholder="Search tools in directory..."
-                        aria-label="Search tools in directory"
-                        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 w-48 sm:w-56"
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowDirectoryPinnedOnly((p) => !p)}
-                      className={`px-3 py-2 text-xs font-semibold rounded-lg border flex items-center gap-1.5 transition-colors ${
-                        showDirectoryPinnedOnly
-                          ? 'bg-amber-500 text-white border-amber-500'
-                          : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800'
-                      }`}
-                    >
-                      <Star className="w-3.5 h-3.5" />
-                      <span>Pinned Only ({pinnedToolIds.length})</span>
-                    </button>
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => setViewMode('workbench')}
-                      className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                      className="px-3.5 py-2 text-xs font-semibold text-white btn-accent-blue rounded-xl whitespace-nowrap shrink-0 tactile-press"
                     >
-                      Return to Active Workbench
+                      Back to Workbench
                     </button>
                   </div>
                 </div>
 
-                {/* Category Quick-Jump Pill Bar */}
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                  {activeStudioCategories.map((cat) => (
-                    <a
-                      key={cat.id}
-                      href={`#dir-cat-${cat.id}`}
-                      className="px-2.5 py-1 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-500 rounded-md text-slate-700 dark:text-slate-300 whitespace-nowrap shrink-0"
-                    >
-                      0{cat.index}. {cat.name}
-                    </a>
-                  ))}
-                </div>
-
-                {activeStudioCategories.map((cat) => {
-                  const dq = directorySearchQuery.trim().toLowerCase();
-                  const catTools = activeStudioTools.filter(
-                    (t) =>
-                      t.categoryId === cat.id &&
-                      (!showDirectoryPinnedOnly || pinnedToolIds.includes(t.id)) &&
-                      (!dq ||
-                        t.name.toLowerCase().includes(dq) ||
-                        t.shortDesc.toLowerCase().includes(dq) ||
-                        String(t.number) === dq)
-                  );
-                  if (catTools.length === 0) return null;
-                  return (
-                    <section key={cat.id} id={`dir-cat-${cat.id}`} className="space-y-3">
-                      <div className="flex items-baseline justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
-                        <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                          0{cat.index}. {cat.name}
-                        </h2>
-                        <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                          {catTools.length} tools
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5">
-                        {catTools.map((tool) => {
-                          const isPinned = pinnedToolIds.includes(tool.id);
-                          return (
-                            <div
-                              key={tool.id}
-                              onClick={() => handleSelectTool(tool)}
-                              role="button"
-                              tabIndex={0}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ') {
-                                  e.preventDefault();
-                                  handleSelectTool(tool);
-                                }
-                              }}
-                              className="p-4 text-left bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-500 dark:hover:border-blue-500 rounded-xl transition-colors group flex flex-col justify-between cursor-pointer"
-                            >
-                              <div>
-                                <div className="flex items-center justify-between gap-2 mb-1">
-                                  <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                                    #{String(tool.number).padStart(2, '0')} · {tool.executionMode}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => togglePinTool(tool.id, e)}
-                                    aria-label={isPinned ? `Unpin ${tool.name}` : `Pin ${tool.name}`}
-                                    className={`p-1 rounded ${
-                                      isPinned
-                                        ? 'text-amber-500'
-                                        : 'text-slate-300 dark:text-slate-600 hover:text-amber-400'
-                                    }`}
-                                  >
-                                    <Star
-                                      className={`w-3.5 h-3.5 ${isPinned ? 'fill-amber-400' : ''}`}
-                                    />
-                                  </button>
-                                </div>
-                                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                                  {tool.name}
-                                </h3>
-                                <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
-                                  {tool.shortDesc}
-                                </p>
-                              </div>
-                              <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400 font-mono">
-                                <span>{tool.engineLabel}</span>
-                                <ArrowUpRight className="w-3.5 h-3.5 group-hover:text-blue-500" />
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </section>
-                  );
-                })}
-              </div>
+                <UnifiedToolCatalogGrid
+                  tools={allStudioTools}
+                  activeToolId={activeTool.id}
+                  pinnedToolIds={pinnedToolIds}
+                  recentToolIds={recentToolIds}
+                  onSelectTool={handleSelectTool}
+                  onTogglePinTool={togglePinTool}
+                />
+              </motion.div>
             ) : activeSection === 'extra' ? (
-              /* Calculator and Converter Studio Workbench (32 Instant Calculators, Graphing & Unit Converters — Zero File Upload Dropzone) */
+              /* Calculator and Converter Studio Workbench */
               <div className="flex-1 flex flex-col min-w-0">
-                {/* Mobile Tool Header Switcher Bar (< 1024px) */}
-                <div className="lg:hidden px-4 py-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400 truncate">
-                      CALC &amp; CONVERTER #{String(activeTool.number).padStart(2, '0')} · {activeTool.categoryName}
+                {/* Mobile Tool Command Card (< 768px) */}
+                <div className="md:hidden mx-3 mt-3 p-3.5 glass-panel border rounded-2xl space-y-2.5">
+                  <div className="flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-8 h-8 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 font-mono text-xs font-bold flex items-center justify-center shrink-0">
+                        #{String(activeTool.number).padStart(2, '0')}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 truncate uppercase tracking-wider">
+                          {activeTool.categoryName}
+                        </div>
+                        <div className="text-sm font-bold text-slate-900 dark:text-white truncate font-display">
+                          {activeTool.name}
+                        </div>
+                      </div>
                     </div>
-                    <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                      {activeTool.name}
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleStepTool(-1)}
+                        aria-label="Previous tool"
+                        className="p-1.5 rounded-full glass-well text-slate-600 dark:text-slate-300 hover:text-emerald-600 group"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5 icon-spring" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleStepTool(1)}
+                        aria-label="Next tool"
+                        className="p-1.5 rounded-full glass-well text-slate-600 dark:text-slate-300 hover:text-emerald-600 group"
+                      >
+                        <ChevronRight className="w-3.5 h-3.5 icon-spring" />
+                      </button>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('directory')}
-                      className="px-2.5 py-1.5 text-xs font-medium bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700"
-                    >
-                      All Tools
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIsMobileToolDrawerOpen(true)}
-                      className="px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 rounded-lg flex items-center gap-1"
-                    >
-                      <Menu className="w-3.5 h-3.5" />
-                      <span>Tools</span>
-                    </button>
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800/80">
+                    <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                      {activeStudioTools.length} Instant Calculators
+                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setViewMode('directory')}
+                        className="px-2.5 py-1 text-xs font-medium glass-well rounded-xl hover:bg-white dark:hover:bg-slate-800 transition-colors"
+                      >
+                        Catalog
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsMobileToolDrawerOpen(true)}
+                        className="px-3 py-1 text-xs font-semibold text-white btn-accent-emerald rounded-xl flex items-center gap-1.5 group"
+                      >
+                        <Menu className="w-3.5 h-3.5 icon-spring" />
+                        <span>Browse ({activeStudioTools.length})</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -2897,6 +4127,8 @@ function FormaStudioWorkspace() {
                         pushToast('Cleared tool calculation history', 'info');
                       }}
                       onNotify={(msg) => pushToast(msg, 'info')}
+                      isGuestMode={isGuest}
+                      onRequireLogin={requireAuthForAction}
                     />
                   </StudioErrorBoundary>
                 </div>
@@ -2940,79 +4172,328 @@ function FormaStudioWorkspace() {
                     });
                   }}
                   onNotify={(msg, tone) => pushToast(msg, tone || 'info')}
+                  isGuestMode={isGuest}
+                  onRequireLogin={requireAuthForAction}
                 />
               </StudioErrorBoundary>
             ) : (
-              /* Workbench: Desktop 2-column grid (Center + Right Inspector), Mobile ordered (Upload -> Params/Run -> Preview/Output) */
+              /* Workbench: Tablet & Desktop side-by-side Split-Pane grid (Center + Right Inspector), Mobile ordered (Upload -> Params/Run -> Preview/Output) */
               <StudioErrorBoundary toolName={activeTool.name} onResetTool={handleClearToolFiles}>
-                <div className="flex-1 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_330px] min-w-0">
-                {/* Mobile Tool Header Switcher Bar (< 1024px) */}
-                <div className="lg:hidden px-4 py-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
-                      {activeTool.studio.toUpperCase()} #{String(activeTool.number).padStart(2, '0')} ·{' '}
-                      {activeTool.categoryName}
+                <div
+                  className={`flex-1 grid grid-cols-1 md:grid-rows-[auto_minmax(0,1fr)] ${
+                    isWideCanvasRatio
+                      ? 'md:grid-cols-[minmax(0,1fr)_265px] lg:grid-cols-[minmax(0,1fr)_290px]'
+                      : 'md:grid-cols-[minmax(0,1fr)_290px] lg:grid-cols-[minmax(0,1fr)_355px]'
+                  } min-w-0`}
+                >
+                {/* Mobile Tool Command Card (< 768px only; Tablet >= 768px shows full split-pane) */}
+                <div className="md:hidden mx-3 mt-2.5 p-3 glass-panel border rounded-2xl space-y-2">
+                  <div className="flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`w-8 h-8 rounded-full font-mono text-xs font-bold flex items-center justify-center shrink-0 border ${
+                          activeSection === 'pdf'
+                            ? 'bg-blue-500/15 border-blue-500/30 text-blue-600 dark:text-blue-400'
+                            : 'bg-indigo-500/15 border-indigo-500/30 text-indigo-600 dark:text-indigo-400'
+                        }`}
+                      >
+                        #{String(activeTool.number).padStart(2, '0')}
+                      </span>
+                      <div className="min-w-0">
+                        <div
+                          className={`text-[10px] font-mono truncate uppercase tracking-wider ${
+                            activeSection === 'pdf'
+                              ? 'text-blue-600 dark:text-blue-400'
+                              : 'text-indigo-600 dark:text-indigo-400'
+                          }`}
+                        >
+                          {activeTool.categoryName}
+                        </div>
+                        <div className="text-sm font-bold text-slate-900 dark:text-white truncate font-display">
+                          {activeTool.name}
+                        </div>
+                      </div>
                     </div>
-                    <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                      {activeTool.name}
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleStepTool(-1)}
+                        aria-label="Previous tool"
+                        className={`p-1.5 rounded-full glass-well text-slate-600 dark:text-slate-300 group ${
+                          activeSection === 'pdf' ? 'hover:text-blue-600' : 'hover:text-indigo-600'
+                        }`}
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5 icon-spring" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleStepTool(1)}
+                        aria-label="Next tool"
+                        className={`p-1.5 rounded-full glass-well text-slate-600 dark:text-slate-300 group ${
+                          activeSection === 'pdf' ? 'hover:text-blue-600' : 'hover:text-indigo-600'
+                        }`}
+                      >
+                        <ChevronRight className="w-3.5 h-3.5 icon-spring" />
+                      </button>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('directory')}
-                      className="px-2.5 py-1.5 text-xs font-medium bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700"
-                    >
-                      All Tools
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIsMobileToolDrawerOpen(true)}
-                      className="px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 rounded-lg flex items-center gap-1"
-                    >
-                      <Menu className="w-3.5 h-3.5" />
-                      <span>Tools</span>
-                    </button>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800/80">
+                    <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                      .{activeTool.outputExt.toUpperCase()} · {activeTool.executionMode}
+                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setIsMobileInspectorSheetOpen(true)}
+                        data-testid="mobile-open-inspector-sheet"
+                        className="px-2.5 py-1 text-xs font-semibold glass-well rounded-xl hover:bg-white dark:hover:bg-slate-800 text-blue-600 dark:text-blue-400 flex items-center gap-1 tactile-press"
+                      >
+                        <SlidersHorizontal className="w-3 h-3" />
+                        <span>Params</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsScratchpadOpen(true)}
+                        aria-label="Open Studio Scratchpad"
+                        className="px-2 py-1 text-xs font-medium glass-well rounded-xl hover:bg-white dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center gap-1 tactile-press"
+                      >
+                        <NotebookPen className="w-3 h-3 text-blue-500" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsSmartDropOpen(true)}
+                        className="px-2.5 py-1 text-xs font-medium glass-well rounded-xl hover:bg-white dark:hover:bg-slate-800 text-indigo-500 flex items-center gap-1 tactile-press"
+                      >
+                        <Zap className="w-3 h-3" />
+                        <span>Detect</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsMobileToolDrawerOpen(true)}
+                        className={`px-3 py-1 text-xs font-semibold text-white rounded-xl flex items-center gap-1.5 tactile-press group ${
+                          activeSection === 'pdf' ? 'btn-accent-blue' : 'btn-accent-indigo'
+                        }`}
+                      >
+                        <Menu className="w-3.5 h-3.5 icon-spring" />
+                        <span>Browse ({activeStudioTools.length})</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
 
-                {/* Top Center Block (Desktop Col 1 Row 1, Mobile Order 1): Tool Heading + Error + File Upload Card */}
-                <div className="order-1 lg:col-start-1 lg:row-start-1 p-4 sm:p-6 pb-2 sm:pb-3 space-y-4 min-w-0">
-                  {/* Breadcrumb & Tool Header */}
-                  <div className="hidden lg:flex sm:items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
-                    <div className="min-w-0">
-                      <div className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
-                        {activeTool.studio.toUpperCase()} STUDIO · TOOL #
-                        {String(activeTool.number).padStart(2, '0')} · {activeTool.categoryName} ·{' '}
-                        {activeTool.executionMode}
+                {/* Extended Target #3: In-Tool View Tabs Name Pill Switcher (Settings / Preview / Output) */}
+                <div className="md:hidden mx-3 mt-2" data-testid="in-tool-view-tabs">
+                  <div className="flex items-center p-1 rounded-full glass-well border border-slate-200/70 dark:border-slate-800/80 gap-1">
+                    {(
+                      [
+                        { id: 'settings' as const, label: 'Settings', icon: Sliders },
+                        { id: 'preview' as const, label: 'Preview', icon: Eye },
+                        { id: 'output' as const, label: 'Output', icon: Check },
+                      ] as const
+                    ).map((vt) => {
+                      const TabIcon = vt.icon;
+                      const isTabActive = inToolViewTab === vt.id;
+                      const pillToneClass =
+                        activeSection === 'pdf'
+                          ? 'liquid-glass-pill-blue text-blue-700 dark:text-blue-50 font-bold'
+                          : 'liquid-glass-pill-indigo text-indigo-700 dark:text-indigo-50 font-bold';
+                      return (
+                        <button
+                          key={vt.id}
+                          type="button"
+                          onClick={() => setInToolViewTab(vt.id)}
+                          className={`relative isolate flex-1 py-1.5 px-2.5 rounded-full text-xs flex items-center justify-center gap-1.5 transition-colors z-10 whitespace-nowrap ${
+                            isTabActive
+                              ? activeSection === 'pdf'
+                                ? 'text-blue-700 dark:text-blue-50 font-bold'
+                                : 'text-indigo-700 dark:text-indigo-50 font-bold'
+                              : 'font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                          }`}
+                        >
+                          {isTabActive && (
+                            <motion.span
+                              layoutId="in-tool-view-tab-pill"
+                              transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.85 }}
+                              className={`absolute inset-0 rounded-full -z-10 pointer-events-none ${pillToneClass}`}
+                            />
+                          )}
+                          <TabIcon className="w-3.5 h-3.5 icon-spring shrink-0" />
+                          <span>{vt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Top Center Block (Tablet & Desktop Col 1 Row 1, Mobile Order 1): Tool Heading + Error + File Upload Card */}
+                <div
+                  className={`${
+                    inToolViewTab === 'output' ? 'hidden md:block' : ''
+                  } order-1 md:col-start-1 md:row-start-1 p-3 sm:p-4 pb-2 space-y-3 min-w-0`}
+                >
+                  {/* Elevated Animated Tablet & Desktop Tool Hero Card */}
+                  <motion.div
+                    key={activeTool.id}
+                    initial={{ opacity: 0, y: 6, filter: 'blur(4px)' }}
+                    animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                    transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                    className="hidden md:flex flex-wrap items-center justify-between gap-3 glass-card glass-specular rounded-2xl p-3 sm:p-3.5 overflow-hidden"
+                  >
+                    <div className="flex items-center gap-3 min-w-[200px] flex-1">
+                      <AnimatedCircularIcon
+                        icon={activeSection === 'pdf' ? FileText : ImageIcon}
+                        tone={activeSection === 'pdf' ? 'blue' : 'indigo'}
+                        size="sm"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div
+                          className={`text-[10px] font-mono tabular-nums truncate flex items-center gap-2 ${
+                            activeSection === 'pdf'
+                              ? 'text-blue-600 dark:text-blue-400'
+                              : 'text-indigo-600 dark:text-indigo-400'
+                          }`}
+                        >
+                          <span>
+                            {activeTool.studio.toUpperCase()} STUDIO · TOOL #
+                            {String(activeTool.number).padStart(2, '0')} · {activeTool.categoryName}
+                          </span>
+                        </div>
+                        <h1 className="text-base lg:text-lg font-bold text-slate-900 dark:text-white mt-0.5 font-display truncate">
+                          {activeTool.number}. {activeTool.name}
+                        </h1>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 truncate">
+                          {activeTool.shortDesc}
+                        </p>
                       </div>
-                      <h1 className="text-xl font-bold text-slate-900 dark:text-white mt-0.5">
-                        {activeTool.number}. {activeTool.name}
-                      </h1>
-                      <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                        {activeTool.shortDesc}
-                      </p>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="px-2 py-0.5 text-[11px] font-mono rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                        {isDirectPdfTool || isStandaloneImgTool
-                          ? 'Standalone Generator'
-                          : isMultiFileTool
-                          ? 'Multi-File Queue'
-                          : 'Single-File Tool'}
-                      </span>
-                      <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                        Engine: {activeTool.engineLabel}
-                      </span>
+                    <div className="flex flex-wrap items-center justify-end gap-2 shrink-0 max-w-full">
+                      <div
+                        className="hidden xl:flex items-center p-0.5 rounded-full glass-well border border-slate-200/70 dark:border-slate-800/75"
+                        data-testid="desktop-in-tool-tabs"
+                      >
+                        {(
+                          [
+                            { id: 'settings' as const, label: 'Settings' },
+                            { id: 'preview' as const, label: 'Preview' },
+                            { id: 'output' as const, label: 'Output' },
+                          ] as const
+                        ).map((vt) => {
+                          const isTabActive = inToolViewTab === vt.id;
+                          return (
+                            <button
+                              key={`desk-${vt.id}`}
+                              type="button"
+                              onClick={() => setInToolViewTab(vt.id)}
+                              className={`relative isolate px-2 py-0.5 rounded-full text-[11px] transition-colors z-10 whitespace-nowrap ${
+                                isTabActive
+                                  ? activeSection === 'pdf'
+                                    ? 'text-blue-700 dark:text-blue-50 font-bold'
+                                    : 'text-indigo-700 dark:text-indigo-50 font-bold'
+                                  : 'font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                              }`}
+                            >
+                              {isTabActive && (
+                                <motion.span
+                                  layoutId="in-tool-hero-tab-pill"
+                                  transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.85 }}
+                                  className={`absolute inset-0 rounded-full -z-10 pointer-events-none ${
+                                    activeSection === 'pdf'
+                                      ? 'liquid-glass-pill-blue'
+                                      : 'liquid-glass-pill-indigo'
+                                  }`}
+                                />
+                              )}
+                              <span>{vt.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setIsWideCanvasRatio((r) => !r)}
+                        data-testid="toggle-split-ratio-button"
+                        title="Switch split-pane proportion (60/40 vs 70/30 canvas focus)"
+                        className="hidden lg:flex px-2.5 py-1.5 rounded-full text-xs font-medium glass-well text-slate-600 dark:text-slate-300 hover:border-blue-500 items-center gap-1.5 transition-colors tactile-press"
+                      >
+                        <Columns2 className="w-3.5 h-3.5 text-indigo-500" />
+                        <span>{isWideCanvasRatio ? '70 / 30' : '60 / 40'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setIsScratchpadOpen(true)}
+                        data-testid="hero-scratchpad-button"
+                        title="Open Studio Scratchpad Notes"
+                        className="hidden md:flex px-2.5 py-1.5 rounded-full text-xs font-medium glass-well text-slate-600 dark:text-slate-300 hover:border-blue-500 items-center gap-1.5 transition-colors tactile-press"
+                      >
+                        <NotebookPen className="w-3.5 h-3.5 text-blue-500" />
+                        <span className="hidden lg:inline">Notes</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setIsFocusCanvasMode((f) => !f)}
+                        data-testid="toggle-focus-canvas-button"
+                        title="Toggle Adaptive Focus Canvas Mode"
+                        className={`px-2.5 py-1.5 rounded-full text-xs border flex items-center gap-1.5 transition-all tactile-press ${
+                          isFocusCanvasMode
+                            ? 'liquid-glass-pill-blue font-bold border-transparent'
+                            : 'glass-well font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        {isFocusCanvasMode ? (
+                          <Minimize2 className="w-3.5 h-3.5" />
+                        ) : (
+                          <Maximize2 className="w-3.5 h-3.5" />
+                        )}
+                        <span className="hidden xl:inline">{isFocusCanvasMode ? 'Exit Focus' : 'Focus Mode'}</span>
+                      </button>
+
+                      <div className="flex items-center gap-1 p-1 glass-well rounded-full">
+                        <button
+                          type="button"
+                          onClick={() => handleStepTool(-1)}
+                          aria-label="Previous tool"
+                          title="Previous tool"
+                          className="p-1.5 rounded-full hover:bg-white dark:hover:bg-slate-800 text-slate-500 dark:text-slate-300 transition-colors group"
+                        >
+                          <ChevronLeft className="w-3.5 h-3.5 icon-spring" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleStepTool(1)}
+                          aria-label="Next tool"
+                          title="Next tool"
+                          className="p-1.5 rounded-full hover:bg-white dark:hover:bg-slate-800 text-slate-500 dark:text-slate-300 transition-colors group"
+                        >
+                          <ChevronRight className="w-3.5 h-3.5 icon-spring" />
+                        </button>
+                      </div>
+                      <div className="hidden xl:flex flex-col items-end gap-1">
+                        <span className="px-2.5 py-0.5 text-[11px] font-mono rounded-full glass-well text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                          <span>
+                            {isDirectPdfTool || isStandaloneImgTool
+                              ? 'Standalone Generator'
+                              : isMultiFileTool
+                              ? 'Multi-File Queue'
+                              : 'Single-File Tool'}
+                          </span>
+                        </span>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                          {activeTool.engineLabel}
+                        </span>
+                      </div>
                     </div>
-                  </div>
+                  </motion.div>
 
                   {/* Error Banner */}
                   {errorMessage && (
                     <div
                       role="alert"
-                      className="p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl flex items-center justify-between gap-3 text-xs text-rose-800 dark:text-rose-200"
+                      className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-2xl flex items-center justify-between gap-3 text-xs text-rose-800 dark:text-rose-200"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
@@ -3022,14 +4503,14 @@ function FormaStudioWorkspace() {
                         type="button"
                         onClick={() => setErrorMessage(null)}
                         aria-label="Dismiss error"
-                        className="p-1 hover:bg-rose-100 dark:hover:bg-rose-900 rounded shrink-0"
+                        className="p-1 hover:bg-rose-100 dark:hover:bg-rose-900 rounded-lg shrink-0"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   )}
 
-                  {/* Per-Tool Isolated File Input Card & Drag-and-Drop Zone (Enforces Single vs. Multi-File Rules) */}
+                  {/* Per-Tool Reactive Animated Liquid Glass Wave Dropzone & Drag-and-Drop Zone */}
                   <div
                     onDragOver={(e) => {
                       e.preventDefault();
@@ -3043,22 +4524,44 @@ function FormaStudioWorkspace() {
                         await processIncomingFiles(Array.from(e.dataTransfer.files));
                       }
                     }}
-                    className={`p-3.5 sm:p-4 bg-white dark:bg-slate-900 border rounded-xl space-y-3 transition-colors ${
+                    className={`relative p-3 sm:p-3.5 glass-card glass-specular rounded-2xl space-y-2 transition-all group overflow-hidden upload-dropzone-reactive upload-dropzone-wave ${
                       isDragOverUpload
-                        ? 'border-blue-500 bg-blue-50/40 dark:bg-blue-950/30 ring-2 ring-blue-500/30'
-                        : 'border-slate-200 dark:border-slate-800'
+                        ? 'upload-dropzone-drag border-blue-500 ring-2 ring-blue-500/40 scale-[1.01]'
+                        : 'hover:border-blue-400/60'
                     }`}
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <FolderOpen className="w-4 h-4 text-blue-500 shrink-0" />
-                        <div className="text-xs min-w-0">
+                    {justDroppedPulse && (
+                      <span aria-hidden="true" className="!m-0 drop-confirm-ripple" />
+                    )}
+                    <svg
+                      aria-hidden="true"
+                      className={`!m-0 marching-border-svg absolute inset-0 w-full h-full pointer-events-none transition-opacity duration-200 ${
+                        isDragOverUpload ? 'opacity-100' : 'opacity-0 group-hover:opacity-65'
+                      }`}
+                    >
+                      <rect
+                        x="3"
+                        y="3"
+                        width="calc(100% - 6px)"
+                        height="calc(100% - 6px)"
+                        rx="14"
+                        ry="14"
+                      />
+                    </svg>
+                    <div className="!mt-0 relative z-10 flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
+                      <div className="flex items-center gap-2.5 min-w-0 w-full xl:w-auto xl:flex-1">
+                        <AnimatedCircularIcon
+                          icon={FolderOpen}
+                          tone={activeSection === 'pdf' ? 'blue' : 'indigo'}
+                          size="sm"
+                        />
+                        <div className="text-xs min-w-0 flex-1">
                           <span className="text-slate-500 dark:text-slate-400">
                             {isMultiFileTool
-                              ? 'Multi-File Queue Dropzone: '
+                              ? 'Multi-File Batch Dropzone: '
                               : 'Single-File Dropzone: '}
                           </span>
-                          <span className="font-semibold text-slate-900 dark:text-slate-100 font-mono break-words">
+                          <span className="font-semibold text-slate-900 dark:text-slate-100 font-mono break-all sm:break-words">
                             {toolActiveFile
                               ? toolActiveFile.name
                               : isDirectPdfTool || isStandaloneImgTool
@@ -3066,27 +4569,39 @@ function FormaStudioWorkspace() {
                               : 'Drag & drop or click Upload File'}
                           </span>
                           {toolActiveFile && (
-                            <span className="text-slate-400 font-mono tabular-nums ml-2">
+                            <span className="text-slate-400 font-mono tabular-nums ml-2 whitespace-nowrap">
                               · {(toolActiveFile.sizeBytes / 1024).toFixed(1)} KB
                               {toolActiveFile.kind === 'pdf'
-                                ? ` (${toolActiveFile.pageCount || 1} pages)`
+                                ? ` (${toolActiveFile.pageCount || 1}p)`
                                 : ` (${toolActiveFile.dimensions || 'Image'})`}
                             </span>
                           )}
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5 w-full xl:w-auto xl:justify-end">
+                        {toolActiveFile && (
+                          <button
+                            type="button"
+                            onClick={handleRunPreFlightAudit}
+                            data-testid="preflight-audit-button"
+                            title="Inspect file metadata, JavaScript triggers, EXIF tags & specs before running"
+                            className="px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold glass-well hover:border-indigo-500 text-slate-700 dark:text-slate-200 rounded-full flex items-center gap-1.5 whitespace-nowrap tactile-press group"
+                          >
+                            <ShieldAlert className="w-3.5 h-3.5 text-indigo-500 icon-spring shrink-0" />
+                            <span>Pre-Flight Audit</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => fileInputRef.current?.click()}
-                          className={`px-3 py-1.5 text-xs font-semibold text-white rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                          className={`px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-white rounded-full flex items-center gap-1.5 whitespace-nowrap tactile-press group ${
                             activeSection === 'pdf'
-                              ? 'bg-blue-600 hover:bg-blue-500'
-                              : 'bg-indigo-600 hover:bg-indigo-500'
+                              ? 'btn-accent-blue'
+                              : 'btn-accent-indigo'
                           }`}
                         >
-                          <Upload className="w-3.5 h-3.5" />
+                          <Upload className="w-3.5 h-3.5 icon-upload-bounce shrink-0" />
                           <span>
                             {isMultiFileTool
                               ? '+ Upload Files (Multi)'
@@ -3098,32 +4613,78 @@ function FormaStudioWorkspace() {
                         {toolFiles.length > 0 && (
                           <button
                             type="button"
-                            onClick={handleClearToolFiles}
-                            className="px-2.5 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline whitespace-nowrap shrink-0"
+                            onClick={handleQuickClearQueue}
+                            data-testid="quick-clear-queue-button"
+                            className="px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold text-rose-600 dark:text-rose-400 glass-well hover:bg-rose-500/10 rounded-full flex items-center gap-1 whitespace-nowrap tactile-press"
                           >
-                            Clear
+                            <Eraser className="w-3.5 h-3.5 shrink-0" />
+                            <span>Quick Clear</span>
                           </button>
                         )}
                       </div>
                     </div>
 
-                    {/* Multi-File Queue & Reorder Tray (Rendered ONLY for the 9 Multi-File Tools) */}
+                    {/* Section 4 Upgrade 3: Smart File Inspector Card (Format, Size, Dimensions & Before/After Delta) */}
+                    {(toolActiveFile || toolPdfResult || toolImageResult) && (
+                      <SmartFileInspectorCard
+                        fileName={
+                          toolActiveFile?.name ||
+                          (activeSection === 'pdf'
+                            ? toolPdfResult?.fileName
+                            : toolImageResult?.fileName) ||
+                          `${activeTool.name}.${activeTool.outputExt}`
+                        }
+                        fileFormat={
+                          toolActiveFile?.name.split('.').pop()?.toUpperCase() ||
+                          activeTool.outputExt.toUpperCase()
+                        }
+                        originalBytes={toolActiveFile?.sizeBytes || 0}
+                        processedBytes={
+                          activeSection === 'pdf'
+                            ? toolPdfResult?.outputBytes.byteLength
+                            : toolImageResult?.outputBytes.byteLength
+                        }
+                        dimensionsLabel={
+                          activeSection === 'pdf'
+                            ? `${toolPdfResult?.pageCount || toolActiveFile?.pageCount || 1} page(s)`
+                            : toolImageResult
+                            ? `${toolImageResult.width} × ${toolImageResult.height} px`
+                            : toolActiveFile?.dimensions || null
+                        }
+                        studioAccent={activeSection === 'image' ? 'image' : 'pdf'}
+                      />
+                    )}
+
+                    {/* Enhanced Multi-File Batch Processing Queue with Statuses, Batch Export & Quick Clear */}
                     {isMultiFileTool && toolFiles.length > 0 && (
-                      <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 space-y-1.5">
-                        <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                      <div className="pt-2.5 border-t border-slate-200/70 dark:border-slate-800/80 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                           <span>
-                            Ordered Queue ({activeTool.name}) — use checkboxes &amp; arrows to order inputs:
+                            Batch Queue ({activeTool.name}) — live file status &amp; processing order:
                           </span>
-                          <span className="font-mono tabular-nums">
-                            {toolSelectedIds.length} of {toolFiles.length} checked
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono tabular-nums">
+                              {toolSelectedIds.length} of {toolFiles.length} checked
+                            </span>
+                            <button
+                              type="button"
+                              onClick={handleBatchExportQueueFiles}
+                              disabled={isProcessing}
+                              data-testid="batch-export-queue-button"
+                              className="px-2.5 py-1 text-[11px] font-semibold btn-accent-emerald text-white rounded-full flex items-center gap-1 whitespace-nowrap disabled:opacity-50 tactile-press"
+                            >
+                              <Archive className="w-3 h-3" />
+                              <span>Batch Export (.ZIP)</span>
+                            </button>
+                          </div>
                         </div>
 
-                        <div className="max-h-40 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-50/60 dark:bg-slate-950/60">
+                        <div className="max-h-44 overflow-y-auto divide-y divide-slate-200/60 dark:divide-slate-800/60 rounded-xl glass-well">
                           {toolFiles.map((fileItem, idx) => {
                             const isChecked = toolSelectedIds.includes(fileItem.id);
                             const isPreviewActive = toolActiveFile?.id === fileItem.id;
                             const queueOrderIndex = toolSelectedIds.indexOf(fileItem.id);
+                            const status = batchQueueStatusByFileId[fileItem.id] || 'queued';
                             return (
                               <div
                                 key={fileItem.id}
@@ -3131,7 +4692,7 @@ function FormaStudioWorkspace() {
                                   isPreviewActive ? 'bg-blue-50/70 dark:bg-blue-950/30' : ''
                                 }`}
                               >
-                                <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="flex items-center gap-2 min-w-0">
                                   <input
                                     type="checkbox"
                                     checked={isChecked}
@@ -3140,7 +4701,7 @@ function FormaStudioWorkspace() {
                                     className="rounded border-slate-300 text-blue-600"
                                   />
                                   {isChecked && (
-                                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-blue-600 text-white tabular-nums shrink-0">
+                                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full liquid-glass-pill-blue font-bold tabular-nums shrink-0">
                                       #{queueOrderIndex + 1}
                                     </span>
                                   )}
@@ -3162,7 +4723,23 @@ function FormaStudioWorkspace() {
                                   </span>
                                 </div>
 
-                                <div className="flex items-center gap-1 shrink-0">
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <motion.span
+                                    layout
+                                    transition={{ type: 'spring', stiffness: 450, damping: 32 }}
+                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold capitalize whitespace-nowrap ${
+                                      status === 'ready'
+                                        ? 'liquid-glass-pill-emerald'
+                                        : status === 'processing'
+                                        ? 'liquid-glass-pill-blue animate-pulse'
+                                        : status === 'error'
+                                        ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-400/35'
+                                        : 'liquid-glass-pill-neutral opacity-80'
+                                    }`}
+                                  >
+                                    {status === 'ready' && <Check className="w-2.5 h-2.5 shrink-0" />}
+                                    {status}
+                                  </motion.span>
                                   <button
                                     type="button"
                                     disabled={idx === 0}
@@ -3199,7 +4776,7 @@ function FormaStudioWorkspace() {
 
                     {/* Dedicated Stamp Image Picker for #42 Add Image to PDF */}
                     {activeSection === 'pdf' && activeTool.id === 'pdf-42-add-image' && (
-                      <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="pt-2.5 border-t border-slate-200/70 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs">
                         <span className="font-medium text-slate-700 dark:text-slate-300">
                           Stamp Image Asset (#42):
                         </span>
@@ -3209,7 +4786,7 @@ function FormaStudioWorkspace() {
                               aria-label="Select stamp image to embed into PDF"
                               value={selectedStampImageId || stampImages[0].id}
                               onChange={(e) => setSelectedStampImageId(e.target.value)}
-                              className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-1 text-xs font-mono"
+                              className="glass-well rounded-xl px-2.5 py-1 text-xs font-mono"
                             >
                               {stampImages.map((img) => (
                                 <option key={img.id} value={img.id}>
@@ -3221,7 +4798,7 @@ function FormaStudioWorkspace() {
                           <button
                             type="button"
                             onClick={() => stampInputRef.current?.click()}
-                            className="px-2.5 py-1 text-xs font-medium bg-slate-900 dark:bg-slate-700 text-white rounded-md hover:bg-slate-700 dark:hover:bg-slate-600"
+                            className="px-3 py-1 text-xs font-medium btn-accent-blue text-white rounded-xl"
                           >
                             {stampImages.length > 0 ? '+ Upload Another Image' : 'Upload Stamp Image'}
                           </button>
@@ -3231,65 +4808,104 @@ function FormaStudioWorkspace() {
                   </div>
                 </div>
 
-                {/* Right Pane (Desktop Col 2 Row 1-2, Mobile Order 2): Contextual Parameter Inspector */}
+                {/* Right Pane (Tablet & Desktop Col 2 Row 1-2, Mobile Order 2): Contextual Parameter Inspector */}
                 <aside
                   aria-label="Tool parameter inspector"
-                  className="order-2 lg:order-none lg:col-start-2 lg:row-start-1 lg:row-span-2 bg-white dark:bg-slate-900 border-y lg:border-y-0 lg:border-l border-slate-200 dark:border-slate-800 p-4 sm:p-5 flex flex-col justify-between gap-6 min-w-0"
+                  className={`${
+                    inToolViewTab !== 'settings' ? 'hidden md:flex' : 'flex'
+                  } order-2 md:order-none md:col-start-2 md:row-start-1 md:row-span-2 mx-3 mb-3 md:m-3 md:ml-0 rounded-2xl glass-panel border p-3.5 sm:p-4 flex-col justify-between gap-4 min-w-0 transition-shadow ${
+                    inToolViewTab === 'settings'
+                      ? activeSection === 'pdf'
+                        ? 'md:ring-1 md:ring-blue-500/30'
+                        : 'md:ring-1 md:ring-indigo-500/30'
+                      : ''
+                  }`}
                 >
-                  <div className="space-y-5">
-                    <div className="pb-3 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-2">
-                      <div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">
-                          PARAMETER INSPECTOR
+                  <div className="space-y-3">
+                    <div className="pb-3 border-b border-slate-200/80 dark:border-slate-800 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span
+                          className={`text-[10px] font-mono uppercase tracking-wider font-semibold px-2.5 py-0.5 rounded-full border whitespace-nowrap ${
+                            activeSection === 'pdf'
+                              ? 'bg-blue-500/10 border-blue-500/25 text-blue-600 dark:text-blue-400'
+                              : 'bg-indigo-500/10 border-indigo-500/25 text-indigo-600 dark:text-indigo-400'
+                          }`}
+                        >
+                          Parameters
+                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={handleUndoToolParam}
+                            disabled={activeParamPast.length === 0}
+                            title={`Undo parameter edit (${activeParamPast.length})`}
+                            aria-label="Undo parameter change"
+                            data-testid="param-undo-button"
+                            className="p-1.5 text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 rounded-full glass-well disabled:opacity-35 transition-colors"
+                          >
+                            <Undo2 className="w-3.5 h-3.5 icon-spring" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleRedoToolParam}
+                            disabled={activeParamFuture.length === 0}
+                            title={`Redo parameter edit (${activeParamFuture.length})`}
+                            aria-label="Redo parameter change"
+                            data-testid="param-redo-button"
+                            className="p-1.5 text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 rounded-full glass-well disabled:opacity-35 transition-colors"
+                          >
+                            <Redo2 className="w-3.5 h-3.5 icon-spring" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!requireAuthForAction('save parameter defaults')) return;
+                              setSavedToolParamPresets((prev) => ({
+                                ...prev,
+                                [activeTool.id]: { ...toolParams },
+                              }));
+                              pushToast(`Saved default parameters for ${activeTool.name}`, 'success');
+                            }}
+                            title="Save current parameters as your personal default"
+                            className="px-2.5 py-1 text-[10px] font-mono font-semibold glass-well hover:border-blue-500/60 rounded-full text-slate-600 dark:text-slate-300 flex items-center gap-1 transition-colors group"
+                          >
+                            <BookmarkCheck className="w-3 h-3 icon-spring" />
+                            <span>Save Default</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const factory = buildDefaultParams(activeTool);
+                              setParamsByToolId((prev) => ({ ...prev, [activeTool.id]: factory }));
+                              setSavedToolParamPresets((prev) => {
+                                const copy = { ...prev };
+                                delete copy[activeTool.id];
+                                return copy;
+                              });
+                              pushToast('Reset parameters to factory defaults', 'info');
+                            }}
+                            title="Reset to factory defaults"
+                            aria-label="Reset parameters to factory defaults"
+                            className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-full glass-well group"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5 icon-spring" />
+                          </button>
                         </div>
-                        <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+                      </div>
+
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 border ${
+                            activeSection === 'pdf'
+                              ? 'bg-blue-500/12 border-blue-500/25 text-blue-600 dark:text-blue-400'
+                              : 'bg-indigo-500/12 border-indigo-500/25 text-indigo-600 dark:text-indigo-400'
+                          }`}
+                        >
+                          <Sliders className="w-3.5 h-3.5 icon-spring" />
+                        </span>
+                        <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 font-display truncate">
                           Configure {activeTool.name}
                         </h2>
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={handleRunActiveTool}
-                          disabled={isProcessing}
-                          className={`lg:hidden px-2.5 py-1 text-[10px] font-mono font-bold text-white rounded flex items-center gap-1 ${
-                            activeSection === 'pdf' ? 'bg-blue-600' : 'bg-indigo-600'
-                          } disabled:opacity-50`}
-                        >
-                          <Play className="w-2.5 h-2.5" />
-                          <span>Run</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSavedToolParamPresets((prev) => ({
-                              ...prev,
-                              [activeTool.id]: { ...toolParams },
-                            }));
-                            pushToast(`Saved default parameters for ${activeTool.name}`, 'success');
-                          }}
-                          title="Save current parameters as your personal default"
-                          className="px-2 py-1 text-[10px] font-mono font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-blue-600 hover:text-white rounded text-slate-600 dark:text-slate-300 flex items-center gap-1 transition-colors"
-                        >
-                          <BookmarkCheck className="w-3 h-3" />
-                          <span>Save Default</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const factory = buildDefaultParams(activeTool);
-                            setParamsByToolId((prev) => ({ ...prev, [activeTool.id]: factory }));
-                            setSavedToolParamPresets((prev) => {
-                              const copy = { ...prev };
-                              delete copy[activeTool.id];
-                              return copy;
-                            });
-                            pushToast('Reset parameters to factory defaults', 'info');
-                          }}
-                          title="Reset to factory defaults"
-                          className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5" />
-                        </button>
                       </div>
                     </div>
 
@@ -3299,8 +4915,8 @@ function FormaStudioWorkspace() {
                         activeTool.id === 'pdf-4-remove-pages' ||
                         activeTool.id === 'pdf-6-rotate' ||
                         activeTool.id === 'pdf-8-extract-pages') && (
-                        <div className="p-2.5 bg-blue-50/60 dark:bg-blue-950/25 border border-blue-200/70 dark:border-blue-900/50 rounded-lg space-y-2">
-                          <div className="text-[10px] font-mono uppercase tracking-wider text-blue-700 dark:text-blue-300 font-semibold">
+                        <div className="p-3 glass-well rounded-2xl space-y-2 border border-blue-500/20">
+                          <div className="text-[10px] font-mono uppercase tracking-wider text-blue-600 dark:text-blue-400 font-semibold">
                             Quick Page Selection Presets:
                           </div>
                           <div className="flex flex-wrap gap-1.5">
@@ -3323,6 +4939,8 @@ function FormaStudioWorkspace() {
                                     p.key.toLowerCase().includes('page') ||
                                     p.key.toLowerCase().includes('range')
                                 )?.key || activeTool.params[0]?.key;
+                              const isChipActive =
+                                Boolean(targetKey) && String(toolParams[targetKey!] || '') === chip.val;
                               return (
                                 <button
                                   key={chip.label}
@@ -3330,8 +4948,19 @@ function FormaStudioWorkspace() {
                                   onClick={() => {
                                     if (targetKey) updateActiveToolParam(targetKey, chip.val);
                                   }}
-                                  className="px-2 py-0.5 text-[11px] font-mono bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-800 hover:border-blue-500 rounded text-blue-700 dark:text-blue-300"
+                                  className={`relative isolate px-2.5 py-1 text-[11px] font-mono rounded-full border transition-colors z-10 ${
+                                    isChipActive
+                                      ? 'font-bold border-transparent text-blue-700 dark:text-blue-50'
+                                      : 'glass-well border-blue-200/70 dark:border-blue-800/60 hover:border-blue-500 text-slate-700 dark:text-slate-300'
+                                  }`}
                                 >
+                                  {isChipActive && (
+                                    <motion.span
+                                      layoutId="pdf-page-preset-pill"
+                                      transition={{ type: 'spring', stiffness: 450, damping: 32 }}
+                                      className="absolute inset-0 rounded-full liquid-glass-pill-blue -z-10 pointer-events-none"
+                                    />
+                                  )}
                                   {chip.label}
                                 </button>
                               );
@@ -3340,7 +4969,7 @@ function FormaStudioWorkspace() {
 
                           {/* Interactive Page Number Pills when a PDF is uploaded */}
                           {toolActiveFile?.pageCount && toolActiveFile.pageCount > 1 && (
-                            <div className="pt-1.5 border-t border-blue-200/60 dark:border-blue-900/50 space-y-1">
+                            <div className="pt-2 border-t border-blue-500/15 space-y-1.5">
                               <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
                                 Click page numbers to toggle ({toolActiveFile.pageCount} pages):
                               </div>
@@ -3375,10 +5004,10 @@ function FormaStudioWorkspace() {
                                           nextTokens.length > 0 ? nextTokens.join(', ') : '1'
                                         );
                                       }}
-                                      className={`px-1.5 py-0.5 text-[10px] font-mono rounded border ${
+                                      className={`px-2 py-0.5 text-[10px] font-mono rounded-full border transition-all ${
                                         isSelectedPage
-                                          ? 'bg-blue-600 text-white border-blue-600'
-                                          : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                                          ? 'liquid-glass-pill-blue font-bold border-transparent'
+                                          : 'glass-well text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                                       }`}
                                     >
                                       p.{pNum}
@@ -3391,13 +5020,13 @@ function FormaStudioWorkspace() {
                         </div>
                       )}
 
-                    {/* Image Studio Live Aspect Ratio / Resolution Preset Chips (#1 Single Resize, #3 Crop, #4 Batch Crop) */}
+                    {/* Image Studio Live Aspect Ratio & Resolution Liquid Glass Pills (#1 Single Resize, #3 Crop, #4 Batch Crop) */}
                     {activeSection === 'image' &&
                       (activeTool.id === 'img-1-single-resize' ||
                         activeTool.id === 'img-3-crop' ||
                         activeTool.id === 'img-4-batch-crop') && (
-                        <div className="p-2.5 bg-indigo-50/60 dark:bg-indigo-950/25 border border-indigo-200/70 dark:border-indigo-900/50 rounded-lg space-y-1.5">
-                          <div className="text-[10px] font-mono uppercase tracking-wider text-indigo-700 dark:text-indigo-300 font-semibold">
+                        <div className="p-3 glass-well rounded-2xl space-y-2 border border-indigo-500/20">
+                          <div className="text-[10px] font-mono uppercase tracking-wider text-indigo-600 dark:text-indigo-400 font-semibold">
                             Quick Aspect Ratio &amp; Resolution Presets:
                           </div>
                           <div className="flex flex-wrap gap-1.5">
@@ -3408,34 +5037,47 @@ function FormaStudioWorkspace() {
                               { label: '9:16 Story', w: 1080, h: 1920, ratio: '9:16' },
                               { label: 'Passport', w: 600, h: 600, ratio: '1:1' },
                               { label: '4K UHD', w: 3840, h: 2160, ratio: '16:9' },
-                            ].map((preset) => (
-                              <button
-                                key={preset.label}
-                                type="button"
-                                onClick={() => {
-                                  setParamsByToolId((prev) => ({
-                                    ...prev,
-                                    [activeTool.id]: {
-                                      ...(prev[activeTool.id] || buildDefaultParams(activeTool)),
+                            ].map((preset) => {
+                              const isPresetActive =
+                                Number(toolParams.width) === preset.w &&
+                                Number(toolParams.height) === preset.h &&
+                                (!toolParams.aspectRatio || String(toolParams.aspectRatio) === preset.ratio);
+                              return (
+                                <button
+                                  key={preset.label}
+                                  type="button"
+                                  onClick={() => {
+                                    updateActiveToolParamsBatch({
                                       width: preset.w,
                                       height: preset.h,
                                       aspectRatio: preset.ratio,
-                                    },
-                                  }));
-                                }}
-                                className="px-2 py-0.5 text-[11px] font-mono bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 hover:border-indigo-500 rounded text-indigo-700 dark:text-indigo-300"
-                              >
-                                {preset.label}
-                              </button>
-                            ))}
+                                    });
+                                  }}
+                                  className={`relative isolate px-2.5 py-1 text-[11px] font-mono rounded-full border transition-colors z-10 ${
+                                    isPresetActive
+                                      ? 'font-bold border-transparent text-indigo-700 dark:text-indigo-50'
+                                      : 'glass-well border-indigo-200/70 dark:border-indigo-800/60 hover:border-indigo-500 text-slate-700 dark:text-slate-300'
+                                  }`}
+                                >
+                                  {isPresetActive && (
+                                    <motion.span
+                                      layoutId="aspect-ratio-active-pill"
+                                      transition={{ type: 'spring', stiffness: 450, damping: 32 }}
+                                      className="absolute inset-0 rounded-full liquid-glass-pill-indigo -z-10 pointer-events-none"
+                                    />
+                                  )}
+                                  {preset.label}
+                                </button>
+                              );
+                            })}
                           </div>
                         </div>
                       )}
 
                     {/* Standalone PDF Invoice Quick Templates (#66) */}
                     {activeTool.id === 'pdf-66-invoice-generator' && (
-                      <div className="p-2.5 bg-blue-50/60 dark:bg-blue-950/25 border border-blue-200/70 dark:border-blue-900/50 rounded-lg space-y-1.5">
-                        <div className="text-[10px] font-mono uppercase tracking-wider text-blue-700 dark:text-blue-300 font-semibold">
+                      <div className="p-3 glass-well rounded-2xl space-y-2 border border-blue-500/20">
+                        <div className="text-[10px] font-mono uppercase tracking-wider text-blue-600 dark:text-blue-400 font-semibold">
                           Quick Invoice Templates:
                         </div>
                         <div className="flex flex-wrap gap-1.5">
@@ -3467,36 +5109,46 @@ function FormaStudioWorkspace() {
                                 'Bates Stamping & Exhibit Indexing | 1 | 850.00\nPII Redaction & PDF/A Archival | 1 | 1200.00',
                               taxPercent: 6.0,
                             },
-                          ].map((tpl) => (
-                            <button
-                              key={tpl.label}
-                              type="button"
-                              onClick={() => {
-                                setParamsByToolId((prev) => ({
-                                  ...prev,
-                                  [activeTool.id]: {
-                                    ...(prev[activeTool.id] || buildDefaultParams(activeTool)),
+                          ].map((tpl) => {
+                            const isTplActive = String(toolParams.invoiceNumber || '') === tpl.invoiceNumber;
+                            return (
+                              <button
+                                key={tpl.label}
+                                type="button"
+                                onClick={() => {
+                                  updateActiveToolParamsBatch({
                                     invoiceNumber: tpl.invoiceNumber,
                                     vendorName: tpl.vendorName,
                                     clientName: tpl.clientName,
                                     lineItemsText: tpl.lineItemsText,
                                     taxPercent: tpl.taxPercent,
-                                  },
-                                }));
-                              }}
-                              className="px-2 py-0.5 text-[11px] font-mono bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-800 hover:border-blue-500 rounded text-blue-700 dark:text-blue-300"
-                            >
-                              {tpl.label}
-                            </button>
-                          ))}
+                                  });
+                                }}
+                                className={`relative isolate px-2.5 py-1 text-[11px] font-mono rounded-full border transition-colors z-10 ${
+                                  isTplActive
+                                    ? 'font-bold border-transparent text-blue-700 dark:text-blue-50'
+                                    : 'glass-well border-blue-200/70 dark:border-blue-800/60 hover:border-blue-500 text-slate-700 dark:text-slate-300'
+                                }`}
+                              >
+                                {isTplActive && (
+                                  <motion.span
+                                    layoutId="invoice-template-active-pill"
+                                    transition={{ type: 'spring', stiffness: 450, damping: 32 }}
+                                    className="absolute inset-0 rounded-full liquid-glass-pill-blue -z-10 pointer-events-none"
+                                  />
+                                )}
+                                {tpl.label}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                     )}
 
                     {/* Duotone Studio Palette Presets (#52) */}
                     {activeTool.id === 'img-52-duotone-studio' && (
-                      <div className="p-2.5 bg-indigo-50/60 dark:bg-indigo-950/25 border border-indigo-200/70 dark:border-indigo-900/50 rounded-lg space-y-1.5">
-                        <div className="text-[10px] font-mono uppercase tracking-wider text-indigo-700 dark:text-indigo-300 font-semibold">
+                      <div className="p-3 glass-well rounded-2xl space-y-2 border border-indigo-500/20">
+                        <div className="text-[10px] font-mono uppercase tracking-wider text-indigo-600 dark:text-indigo-400 font-semibold">
                           Quick Duotone Color Palettes:
                         </div>
                         <div className="flex flex-wrap gap-1.5">
@@ -3505,30 +5157,46 @@ function FormaStudioWorkspace() {
                             { label: 'Spotify Emerald / Obsidian', shadow: '#064E3B', highlight: '#34D399' },
                             { label: 'Sunset Crimson / Gold', shadow: '#4C0519', highlight: '#FBBF24' },
                             { label: 'Archival Cyanotype', shadow: '#0C4A6E', highlight: '#E0F2FE' },
-                          ].map((pal) => (
-                            <button
-                              key={pal.label}
-                              type="button"
-                              onClick={() => {
-                                setParamsByToolId((prev) => ({
-                                  ...prev,
-                                  [activeTool.id]: {
-                                    ...(prev[activeTool.id] || buildDefaultParams(activeTool)),
+                          ].map((pal) => {
+                            const isPalActive = String(toolParams.shadowColor || '').toUpperCase() === pal.shadow;
+                            return (
+                              <button
+                                key={pal.label}
+                                type="button"
+                                onClick={() => {
+                                  updateActiveToolParamsBatch({
                                     shadowColor: pal.shadow,
                                     highlightColor: pal.highlight,
-                                  },
-                                }));
-                              }}
-                              className="px-2 py-0.5 text-[11px] font-mono bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 hover:border-indigo-500 rounded text-indigo-700 dark:text-indigo-300"
-                            >
-                              {pal.label}
-                            </button>
-                          ))}
+                                  });
+                                }}
+                                className={`relative isolate px-2.5 py-1 text-[11px] font-mono rounded-full border transition-colors z-10 ${
+                                  isPalActive
+                                    ? 'font-bold border-transparent text-indigo-700 dark:text-indigo-50'
+                                    : 'glass-well border-indigo-200/70 dark:border-indigo-800/60 hover:border-indigo-500 text-slate-700 dark:text-slate-300'
+                                }`}
+                              >
+                                {isPalActive && (
+                                  <motion.span
+                                    layoutId="duotone-palette-active-pill"
+                                    transition={{ type: 'spring', stiffness: 450, damping: 32 }}
+                                    className="absolute inset-0 rounded-full liquid-glass-pill-indigo -z-10 pointer-events-none"
+                                  />
+                                )}
+                                {pal.label}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                     )}
 
-                    <div className="space-y-4">
+                    <motion.div
+                      key={activeTool.id}
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.18 }}
+                      className="space-y-4"
+                    >
                       {activeTool.params.map((param) => {
                         const val = toolParams[param.key] ?? param.defaultValue;
                         const inputId = `param-${activeTool.id}-${param.key}`;
@@ -3549,20 +5217,30 @@ function FormaStudioWorkspace() {
                               )}
                             </div>
 
-                            {param.type === 'select' && (
-                              <select
-                                id={inputId}
-                                value={String(val)}
-                                onChange={(e) => updateActiveToolParam(param.key, e.target.value)}
-                                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100"
-                              >
-                                {param.options?.map((opt) => (
-                                  <option key={opt.value} value={opt.value}>
-                                    {opt.label}
-                                  </option>
-                                ))}
-                              </select>
-                            )}
+                            {param.type === 'select' &&
+                              (param.options && param.options.length >= 2 && param.options.length <= 4 ? (
+                                <LiquidOptionPillGroup
+                                  options={param.options}
+                                  value={String(val)}
+                                  onChange={(nextVal) => updateActiveToolParam(param.key, nextVal)}
+                                  layoutId={`param-pill-${activeTool.id}-${param.key}`}
+                                  accent={activeSection === 'image' ? 'indigo' : 'blue'}
+                                  compact
+                                />
+                              ) : (
+                                <select
+                                  id={inputId}
+                                  value={String(val)}
+                                  onChange={(e) => updateActiveToolParam(param.key, e.target.value)}
+                                  className="w-full glass-well rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+                                >
+                                  {param.options?.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              ))}
 
                             {param.type === 'range' && (
                               <input
@@ -3590,7 +5268,7 @@ function FormaStudioWorkspace() {
                                 onChange={(e) =>
                                   updateActiveToolParam(param.key, Number(e.target.value))
                                 }
-                                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100"
+                                className="w-full glass-well rounded-xl px-3 py-2 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
                               />
                             )}
 
@@ -3601,7 +5279,7 @@ function FormaStudioWorkspace() {
                                 value={String(val)}
                                 placeholder={param.placeholder}
                                 onChange={(e) => updateActiveToolParam(param.key, e.target.value)}
-                                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100"
+                                className="w-full glass-well rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
                               />
                             )}
 
@@ -3612,7 +5290,7 @@ function FormaStudioWorkspace() {
                                 value={String(val)}
                                 placeholder={param.placeholder}
                                 onChange={(e) => updateActiveToolParam(param.key, e.target.value)}
-                                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100"
+                                className="w-full glass-well rounded-xl px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
                               />
                             )}
 
@@ -3623,7 +5301,7 @@ function FormaStudioWorkspace() {
                                   type="color"
                                   value={String(val)}
                                   onChange={(e) => updateActiveToolParam(param.key, e.target.value)}
-                                  className="h-8 w-12 rounded border border-slate-300 dark:border-slate-700 bg-transparent cursor-pointer"
+                                  className="h-8 w-12 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent cursor-pointer"
                                 />
                                 <span className="text-xs font-mono text-slate-600 dark:text-slate-400">
                                   {String(val)}
@@ -3632,18 +5310,15 @@ function FormaStudioWorkspace() {
                             )}
 
                             {param.type === 'boolean' && (
-                              <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 cursor-pointer pt-0.5">
-                                <input
-                                  id={inputId}
-                                  type="checkbox"
-                                  checked={Boolean(val)}
-                                  onChange={(e) =>
-                                    updateActiveToolParam(param.key, e.target.checked)
-                                  }
-                                  className="rounded border-slate-300 text-blue-600"
-                                />
-                                <span>Enabled</span>
-                              </label>
+                              <LiquidSwitchPill
+                                id={inputId}
+                                checked={Boolean(val)}
+                                onChange={(nextChecked) =>
+                                  updateActiveToolParam(param.key, nextChecked)
+                                }
+                                label="Enabled"
+                                accent={activeSection === 'image' ? 'indigo' : 'blue'}
+                              />
                             )}
                           </div>
                         );
@@ -3655,13 +5330,13 @@ function FormaStudioWorkspace() {
                           <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mb-1">
                             104 Cipher Cascade Profiles (Click to load):
                           </div>
-                          <div className="max-h-28 overflow-y-auto bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-1.5 space-y-1">
+                          <div className="max-h-28 overflow-y-auto glass-well rounded-xl p-1.5 space-y-1">
                             {ENCRYPTION_104_PROFILES.slice(0, 24).map((prof, idx) => (
                               <button
                                 key={prof}
                                 type="button"
                                 onClick={() => updateActiveToolParam('cipherProfile', idx + 1)}
-                                className={`w-full text-left px-2 py-1 rounded text-[11px] font-mono truncate transition-colors ${
+                                className={`w-full text-left px-2 py-1 rounded-lg text-[11px] font-mono truncate transition-colors ${
                                   Number(toolParams.cipherProfile) === idx + 1
                                     ? 'bg-indigo-600 text-white'
                                     : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800'
@@ -3673,53 +5348,106 @@ function FormaStudioWorkspace() {
                           </div>
                         </div>
                       )}
-                    </div>
+                    </motion.div>
+
+                    {/* Part 2 Function 3 & Naming/Recipe Bar */}
+                    <CustomPresetsAndNamingBar
+                      activeToolId={activeTool.id}
+                      activeToolName={activeTool.name}
+                      namedPresets={customNamedToolPresets[activeTool.id] || []}
+                      onSaveNamedPreset={handleSaveNamedPreset}
+                      onApplyNamedPreset={handleApplyNamedPreset}
+                      onDeleteNamedPreset={handleDeleteNamedPreset}
+                      filenameRule={outputFilenameRule}
+                      onUpdateFilenameRule={(rule) => {
+                        if (!requireAuthForAction('save smart filename rules')) return;
+                        setOutputFilenameRule(rule);
+                      }}
+                      onExportRecipe={handleExportRecipe}
+                      onImportRecipeFile={handleImportRecipeFile}
+                    />
                   </div>
 
                   {/* Primary Execution Action */}
-                  <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+                  <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800 space-y-3">
                     <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                       <span>Target Format</span>
-                      <span className="uppercase font-semibold text-slate-800 dark:text-slate-200">
+                      <span
+                        className={`uppercase font-semibold px-2.5 py-0.5 rounded-full border ${
+                          activeSection === 'pdf'
+                            ? 'text-blue-600 dark:text-blue-400 bg-blue-500/10 border-blue-500/20'
+                            : 'text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 border-indigo-500/20'
+                        }`}
+                      >
                         .{activeTool.outputExt}
                       </span>
                     </div>
 
-                    <button
-                      type="button"
+                    <MorphActionButton
                       onClick={handleRunActiveTool}
                       disabled={isProcessing}
-                      className={`w-full py-2.5 px-4 text-xs font-semibold text-white rounded-lg flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
-                        activeSection === 'pdf'
-                          ? 'bg-blue-600 hover:bg-blue-500'
-                          : 'bg-indigo-600 hover:bg-indigo-500'
-                      } disabled:opacity-50`}
-                    >
-                      {activeTool.executionMode.includes('Gemini AI') ? (
-                        <Sparkles className="w-4 h-4" />
-                      ) : (
-                        <Play className="w-4 h-4" />
-                      )}
-                      <span>{isProcessing ? 'Processing...' : `Run ${activeTool.name}`}</span>
-                    </button>
+                      isProcessing={isProcessing}
+                      progress={workerProgress}
+                      isDone={runCompletedFlash}
+                      label={`Run ${activeTool.name}`}
+                      accent={activeSection === 'image' ? 'indigo' : 'blue'}
+                      icon={activeTool.executionMode.includes('Gemini AI') ? Sparkles : Play}
+                      testId="inspector-run-button"
+                    />
                   </div>
                 </aside>
 
-                {/* Bottom Center Block (Desktop Col 1 Row 2, Mobile Order 3): Preview Stage & Output Banner */}
-                <div className="order-3 lg:col-start-1 lg:row-start-2 p-4 sm:p-6 pt-2 sm:pt-3 space-y-4 min-w-0">
-                  <div className="min-h-[380px] bg-checkerboard bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 flex flex-col justify-between relative overflow-hidden">
-                    {activeSection === 'pdf' ? (
-                      <div className="space-y-4 flex-1 flex flex-col min-w-0">
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-                          <span className="font-semibold text-slate-700 dark:text-slate-300 break-words">
-                            {toolPdfResult && toolPdfResult.mimeType === 'application/pdf'
-                              ? `Generated PDF Output — ${toolPdfResult.fileName} (${toolPdfResult.pageCount} Pages, ${(toolPdfResult.outputBytes.byteLength / 1024).toFixed(1)} KB)`
-                              : toolActiveFile
-                              ? `Active Document — ${toolActiveFile.name} (${toolActiveFile.pageCount || 1} Pages, ${(toolActiveFile.sizeBytes / 1024).toFixed(1)} KB)`
-                              : isDirectPdfTool
-                              ? 'Direct Text / HTML / Markdown / URL Converter Ready'
-                              : 'No Document Uploaded'}
-                          </span>
+                {/* Bottom Center Block (Tablet & Desktop Col 1 Row 2, Mobile Order 3): Preview Stage & Output Banner */}
+                <div
+                  className={`${
+                    inToolViewTab === 'settings' ? 'hidden md:block' : ''
+                  } order-3 md:col-start-1 md:row-start-2 px-3 sm:px-4 pb-3 pt-1 sm:pt-2 space-y-3 min-w-0`}
+                >
+                  <div
+                    className={`min-h-[250px] sm:min-h-[280px] bg-checkerboard glass-card glass-specular rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between relative overflow-hidden transition-shadow ${
+                      inToolViewTab === 'preview' || inToolViewTab === 'output'
+                        ? activeSection === 'pdf'
+                          ? 'md:ring-1 md:ring-blue-500/30'
+                          : 'md:ring-1 md:ring-indigo-500/30'
+                        : ''
+                    }`}
+                  >
+                    {/* Contextual Floating Stage HUD Pill (Part 1 Major Update #2) */}
+                    <div className="hidden sm:flex items-center gap-2 self-end mb-2 px-2.5 py-1 rounded-full glass-well text-[10px] font-mono text-slate-500 dark:text-slate-300">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                      <span>On-Device Engine · {activeTool.engineLabel}</span>
+                      {outputFilenameRule.enabled && (
+                        <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                          Rule: {outputFilenameRule.pattern}
+                        </span>
+                      )}
+                    </div>
+
+                    {isStageTransitioning ? (
+                      <StageSkeletonLoader title={`Loading #${activeTool.number} ${activeTool.name}...`} />
+                    ) : activeSection === 'pdf' ? (
+                      <div className="space-y-3 flex-1 flex flex-col min-w-0">
+                        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 glass-well rounded-xl text-xs text-slate-500 dark:text-slate-400">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={`w-2 h-2 rounded-full shrink-0 ${
+                                toolPdfResult
+                                  ? 'bg-emerald-500'
+                                  : toolActiveFile
+                                  ? 'bg-blue-500'
+                                  : 'bg-slate-400 dark:bg-slate-500'
+                              }`}
+                            />
+                            <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">
+                              {toolPdfResult && toolPdfResult.mimeType === 'application/pdf'
+                                ? `Output — ${toolPdfResult.fileName} (${toolPdfResult.pageCount}p · ${(toolPdfResult.outputBytes.byteLength / 1024).toFixed(1)} KB)`
+                                : toolActiveFile
+                                ? `Active — ${toolActiveFile.name} (${toolActiveFile.pageCount || 1}p · ${(toolActiveFile.sizeBytes / 1024).toFixed(1)} KB)`
+                                : isDirectPdfTool
+                                ? 'Direct Generator Stage Ready'
+                                : 'Document Preview Stage'}
+                            </span>
+                          </div>
 
                           <div className="flex items-center gap-2 shrink-0">
                             {(pdfPreviewUrl ||
@@ -3748,14 +5476,14 @@ function FormaStudioWorkspace() {
                                     );
                                   }
                                 }}
-                                className="px-2.5 py-1 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 rounded-md flex items-center gap-1"
+                                className="px-2.5 py-1 text-xs font-semibold text-white btn-accent-blue rounded-xl flex items-center gap-1 group"
                               >
-                                <Maximize2 className="w-3 h-3" />
+                                <Maximize2 className="w-3 h-3 icon-spring" />
                                 <span>Open PDF</span>
                               </button>
                             )}
-                            <span className="font-mono tabular-nums hidden sm:inline">
-                              Output: .{activeTool.outputExt}
+                            <span className="font-mono text-[11px] uppercase px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+                              .{activeTool.outputExt}
                             </span>
                           </div>
                         </div>
@@ -3803,24 +5531,70 @@ function FormaStudioWorkspace() {
                           <iframe
                             src={pdfPreviewUrl}
                             title="Live PDF Document Preview"
-                            className="w-full h-[320px] sm:h-[360px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white shadow-inner"
+                            className="w-full h-[320px] sm:h-[360px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white shadow-inner"
                           />
                         ) : toolActiveFile?.text ? (
-                          <div className="flex-1 p-4 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg font-mono text-xs text-slate-800 dark:text-slate-200 overflow-y-auto max-h-[380px] whitespace-pre-wrap">
+                          <div className="flex-1 p-4 glass-well rounded-xl font-mono text-xs text-slate-800 dark:text-slate-200 overflow-y-auto max-h-[380px] whitespace-pre-wrap">
                             {toolActiveFile.text}
                           </div>
                         ) : (
-                          <div className="flex-1 flex flex-col items-center justify-center text-center p-8 border border-dashed border-slate-300 dark:border-slate-800 rounded-lg">
-                            <FileText className="w-8 h-8 text-slate-400 mb-2" />
-                            <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md">
-                              {isDirectPdfTool
-                                ? `Enter your content in the Parameter Inspector and click "Run ${activeTool.name}", or optionally upload a source file above.`
-                                : `Upload ${
-                                    isMultiFileTool
-                                      ? 'multiple files'
-                                      : 'a PDF or document file'
-                                  } above to preview and run "${activeTool.name}".`}
-                            </p>
+                          <div
+                            onClick={() => {
+                              if (!isDirectPdfTool) fileInputRef.current?.click();
+                            }}
+                            className={`flex-1 flex flex-col items-center justify-center text-center p-4 sm:p-6 bg-studio-dots border border-dashed border-slate-300/80 dark:border-slate-700/80 rounded-2xl space-y-3 transition-all ${
+                              !isDirectPdfTool
+                                ? 'cursor-pointer hover:border-blue-500/60 hover:bg-blue-500/[0.03]'
+                                : ''
+                            }`}
+                          >
+                            <AnimatedCircularIcon
+                              icon={isDirectPdfTool ? Sparkles : FileText}
+                              tone="blue"
+                              size="md"
+                            />
+                            <div className="space-y-1.5 max-w-md">
+                              <h3 className="text-sm font-bold text-slate-900 dark:text-white font-display">
+                                {isDirectPdfTool
+                                  ? 'Direct Generator Stage Ready'
+                                  : 'Document Canvas Ready'}
+                              </h3>
+                              <p className="text-xs text-slate-600 dark:text-slate-400">
+                                {isDirectPdfTool
+                                  ? `Configure parameters in the inspector and click "Run ${activeTool.name}", or optionally load a source file above.`
+                                  : `Upload ${
+                                      isMultiFileTool
+                                        ? 'multiple PDF or document files'
+                                        : 'a PDF or document file'
+                                    } to preview live pages and run "${activeTool.name}".`}
+                              </p>
+                            </div>
+                            {!isDirectPdfTool && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  fileInputRef.current?.click();
+                                }}
+                                className="px-4 py-2 text-xs font-semibold text-white btn-accent-blue rounded-xl flex items-center gap-1.5 group"
+                              >
+                                <Upload className="w-3.5 h-3.5 icon-spring" />
+                                <span>{isMultiFileTool ? 'Select PDF Files' : 'Select Document'}</span>
+                              </button>
+                            )}
+                            <div className="flex flex-wrap items-center justify-center gap-2 text-[11px] font-mono">
+                              <span className="px-2.5 py-1 rounded-full glass-well text-slate-600 dark:text-slate-300">
+                                1. Input
+                              </span>
+                              <span className="text-slate-400">→</span>
+                              <span className="px-2.5 py-1 rounded-full glass-well text-slate-600 dark:text-slate-300">
+                                2. Configure
+                              </span>
+                              <span className="text-slate-400">→</span>
+                              <span className="px-2.5 py-1 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 uppercase font-semibold">
+                                3. .{activeTool.outputExt}
+                              </span>
+                            </div>
                           </div>
                         )}
 
@@ -3835,16 +5609,27 @@ function FormaStudioWorkspace() {
                               <button
                                 type="button"
                                 onClick={() => {
+                                  if (!requireAuthForAction('copy extracted document text')) return;
                                   const txt = toolPdfResult?.previewText || toolActiveFile?.text || '';
                                   if (txt && navigator.clipboard) {
                                     navigator.clipboard.writeText(txt).catch(() => {});
+                                    setCopiedActionBadge('copy-text');
+                                    setTimeout(() => setCopiedActionBadge((cur) => (cur === 'copy-text' ? null : cur)), 1600);
                                     pushToast('Copied extracted text to clipboard', 'success');
                                   }
                                 }}
-                                className="px-2 py-0.5 text-[10px] font-mono bg-slate-800 hover:bg-blue-600 text-slate-200 rounded flex items-center gap-1 shrink-0"
+                                className={`px-2.5 py-1 text-[10px] font-mono rounded-full flex items-center gap-1 shrink-0 transition-all ${
+                                  copiedActionBadge === 'copy-text'
+                                    ? 'liquid-glass-pill-emerald liquid-bubble-pop font-bold'
+                                    : 'bg-slate-800 hover:bg-blue-600 text-slate-200'
+                                }`}
                               >
-                                <Copy className="w-3 h-3" />
-                                <span>Copy Text</span>
+                                {copiedActionBadge === 'copy-text' ? (
+                                  <Check className="w-3 h-3" />
+                                ) : (
+                                  <Copy className="w-3 h-3" />
+                                )}
+                                <span>{copiedActionBadge === 'copy-text' ? 'Copied' : 'Copy Text'}</span>
                               </button>
                             </div>
                             {toolPdfResult?.previewText || toolActiveFile?.text}
@@ -3852,34 +5637,131 @@ function FormaStudioWorkspace() {
                         )}
                       </div>
                     ) : (
-                      /* Image Studio Interactive HTML5 Canvas + Before/After Split Curtain */
-                      <div className="flex-1 flex flex-col items-center justify-center gap-4 min-w-0">
-                        <div className="w-full flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-                          <span>
-                            Canvas Stage ·{' '}
-                            {toolImageResult
-                              ? `${toolImageResult.width} × ${toolImageResult.height} px`
-                              : toolActiveFile?.dimensions ||
-                                (isStandaloneImgTool ? 'Generator Ready' : 'No Image Uploaded')}
-                          </span>
-                          <div className="flex flex-wrap items-center gap-3">
+                      /* Image Studio Interactive HTML5 Canvas + Floating Liquid Glass Editing Toolbar */
+                      <div className="flex-1 flex flex-col items-center justify-start gap-3 min-w-0">
+                        <div className="w-full flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 glass-well rounded-2xl text-xs text-slate-500 dark:text-slate-400 shrink-0">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={`w-2 h-2 rounded-full shrink-0 ${
+                                toolImageResult
+                                  ? 'bg-emerald-500'
+                                  : toolActiveFile
+                                  ? 'bg-indigo-500'
+                                  : 'bg-slate-400 dark:bg-slate-500'
+                              }`}
+                            />
+                            <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">
+                              Canvas Stage ·{' '}
+                              {toolImageResult
+                                ? `${toolImageResult.width} × ${toolImageResult.height} px`
+                                : toolActiveFile?.dimensions ||
+                                  (isStandaloneImgTool ? 'Generator Ready' : 'Image Preview Ready')}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
                             {(toolImageResult || toolActiveFile?.canRenderAsImg) && (
-                              <div className="flex items-center gap-1 p-0.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-md font-mono text-[11px]">
-                                {(['fit', 100, 200] as const).map((zMode) => (
+                              <>
+                                <div className="flex items-center gap-0.5 p-0.5 glass-card rounded-full font-mono text-[11px] border border-slate-200/70 dark:border-slate-800/70">
+                                  {(['fit', 100, 200] as const).map((zMode) => {
+                                    const isZoomActive = imageStageZoom === zMode;
+                                    return (
+                                      <button
+                                        key={String(zMode)}
+                                        type="button"
+                                        onClick={() => setImageStageZoom(zMode)}
+                                        className={`relative isolate px-2.5 py-0.5 rounded-full transition-colors z-10 ${
+                                          isZoomActive
+                                            ? 'text-indigo-700 dark:text-indigo-50 font-bold'
+                                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                                        }`}
+                                      >
+                                        {isZoomActive && (
+                                          <motion.span
+                                            layoutId="img-stage-zoom-pill"
+                                            transition={{ type: 'spring', stiffness: 450, damping: 32 }}
+                                            className="absolute inset-0 rounded-full liquid-glass-pill-indigo -z-10 pointer-events-none"
+                                          />
+                                        )}
+                                        {zMode === 'fit' ? 'Fit' : `${zMode}%`}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+
+                                <div
+                                  className="flex items-center gap-1 p-0.5 glass-card rounded-full border border-slate-200/70 dark:border-slate-800/70"
+                                  data-testid="canvas-floating-toolbar"
+                                >
                                   <button
-                                    key={String(zMode)}
                                     type="button"
-                                    onClick={() => setImageStageZoom(zMode)}
-                                    className={`px-2 py-0.5 rounded ${
-                                      imageStageZoom === zMode
-                                        ? 'bg-indigo-600 text-white'
-                                        : 'text-slate-600 dark:text-slate-400'
+                                    onClick={() =>
+                                      setStageRotateDeg((d) => (((d + 90) % 360) as 0 | 90 | 180 | 270))
+                                    }
+                                    title={`Rotate preview 90° (${stageRotateDeg}°)`}
+                                    aria-label="Rotate preview 90 degrees"
+                                    className={`px-2 py-1 rounded-full text-[11px] font-mono flex items-center gap-1 transition-all tactile-press ${
+                                      stageRotateDeg !== 0
+                                        ? 'liquid-glass-pill-indigo font-bold'
+                                        : 'text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400'
                                     }`}
                                   >
-                                    {zMode === 'fit' ? 'Fit' : `${zMode}%`}
+                                    <RotateCw className="w-3 h-3 icon-spring" />
+                                    <span className="hidden lg:inline">
+                                      {stageRotateDeg !== 0 ? `${stageRotateDeg}°` : 'Rotate'}
+                                    </span>
                                   </button>
-                                ))}
-                              </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => setStageFlipH((f) => !f)}
+                                    title="Flip horizontal preview"
+                                    aria-label="Flip preview horizontally"
+                                    className={`px-2 py-1 rounded-full text-[11px] font-mono flex items-center gap-1 transition-all tactile-press ${
+                                      stageFlipH
+                                        ? 'liquid-glass-pill-indigo font-bold'
+                                        : 'text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400'
+                                    }`}
+                                  >
+                                    <FlipHorizontal className="w-3 h-3 icon-spring" />
+                                    <span className="hidden lg:inline">Flip</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (toolImageResult?.mimeType.startsWith('image/')) {
+                                        handleSendOutputToTool('img-3-crop');
+                                      } else {
+                                        const cropTool = IMAGE_TOOLS.find((t) => t.id === 'img-3-crop');
+                                        if (cropTool) handleSelectTool(cropTool);
+                                      }
+                                    }}
+                                    title="Open in Crop & Trim tool (#3)"
+                                    aria-label="Open crop tool"
+                                    className={`px-2 py-1 rounded-full text-[11px] font-mono flex items-center gap-1 transition-all tactile-press ${
+                                      activeTool.id === 'img-3-crop'
+                                        ? 'liquid-glass-pill-indigo font-bold'
+                                        : 'text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400'
+                                    }`}
+                                  >
+                                    <Crop className="w-3 h-3 icon-spring" />
+                                    <span className="hidden xl:inline">Crop</span>
+                                  </button>
+                                  {(stageRotateDeg !== 0 || stageFlipH || imageStageZoom !== 'fit') && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setStageRotateDeg(0);
+                                        setStageFlipH(false);
+                                        setImageStageZoom('fit');
+                                      }}
+                                      title="Reset preview transforms"
+                                      aria-label="Reset preview transforms"
+                                      className="p-1 rounded-full text-slate-500 hover:text-rose-500 transition-colors"
+                                    >
+                                      <RotateCcw className="w-3 h-3" />
+                                    </button>
+                                  )}
+                                </div>
+                              </>
                             )}
                             {BEFORE_AFTER_COMPARE_TOOL_IDS.has(activeTool.id) &&
                               toolImageResult &&
@@ -3889,18 +5771,12 @@ function FormaStudioWorkspace() {
                               !toolImageResult.fileName.endsWith('.enc') &&
                               !toolImageResult.fileName.endsWith('.zip') &&
                               !toolImageResult.fileName.endsWith('.pdf') && (
-                                <label className="flex items-center gap-2 cursor-pointer">
-                                  <input
-                                    type="checkbox"
-                                    checked={showCompareCurtain}
-                                    onChange={(e) => setShowCompareCurtain(e.target.checked)}
-                                    className="rounded border-slate-300 text-indigo-600"
-                                  />
-                                  <Eye className="w-3.5 h-3.5 text-indigo-500" />
-                                  <span className="font-medium text-slate-700 dark:text-slate-200">
-                                    Before / After Split ({compareSplit}%)
-                                  </span>
-                                </label>
+                                <LiquidSwitchPill
+                                  checked={showCompareCurtain}
+                                  onChange={setShowCompareCurtain}
+                                  label={`Split (${compareSplit}%)`}
+                                  accent="indigo"
+                                />
                               )}
                           </div>
                         </div>
@@ -3908,53 +5784,56 @@ function FormaStudioWorkspace() {
                         {toolImageResult ? (
                           Boolean(toolImageResult.outputDataUrl?.startsWith('data:image/')) ? (
                             <div className="space-y-3 flex flex-col items-center max-w-full">
-                              <div className="relative max-w-full overflow-auto rounded-lg border border-slate-300 dark:border-slate-700 shadow-lg bg-slate-900">
-                                <img
-                                  src={
+                              <div
+                                className="max-w-full transition-transform duration-300 ease-out"
+                                style={
+                                  !showCompareCurtain && (stageRotateDeg !== 0 || stageFlipH)
+                                    ? {
+                                        transform: `rotate(${stageRotateDeg}deg) scaleX(${stageFlipH ? -1 : 1})`,
+                                      }
+                                    : undefined
+                                }
+                              >
+                                <InteractiveBeforeAfterCanvas
+                                  beforeSrc={toolActiveFile?.imageDataUrl || toolImageResult.outputDataUrl}
+                                  afterSrc={
                                     activeTool.id === 'img-42-compare-slider' &&
                                     toolImageResult.extraMeta?.afterDataUrl
                                       ? String(toolImageResult.extraMeta.afterDataUrl)
                                       : toolImageResult.outputDataUrl
                                   }
-                                  alt="Processed image output"
-                                  referrerPolicy="no-referrer"
-                                  style={
-                                    imageStageZoom === 100
-                                      ? { transform: 'scale(1)', transformOrigin: 'center' }
-                                      : imageStageZoom === 200
-                                      ? { transform: 'scale(1.5)', transformOrigin: 'center' }
-                                      : undefined
+                                  beforeLabel={
+                                    activeTool.id === 'img-42-compare-slider' && toolFiles.length >= 2
+                                      ? `IMAGE #1 (${toolFiles[0].name})`
+                                      : 'BEFORE'
                                   }
-                                  className="max-h-[340px] w-auto object-contain block transition-transform"
-                                />
-                                {BEFORE_AFTER_COMPARE_TOOL_IDS.has(activeTool.id) &&
-                                  showCompareCurtain &&
-                                  toolActiveFile?.imageDataUrl && (
-                                    <div
-                                      className="absolute inset-y-0 left-0 overflow-hidden border-r-2 border-white shadow-md"
-                                      style={{ width: `${compareSplit}%` }}
-                                    >
-                                      <img
-                                        src={toolActiveFile.imageDataUrl}
-                                        alt="Original before edit"
-                                        referrerPolicy="no-referrer"
-                                        className="max-h-[340px] w-auto max-w-none object-contain block"
-                                      />
-                                      <span className="absolute top-2 left-2 bg-slate-950/80 text-white text-[10px] font-mono px-2 py-0.5 rounded-xs">
-                                        {activeTool.id === 'img-42-compare-slider' && toolFiles.length >= 2
-                                          ? `IMAGE #1 (${toolFiles[0].name})`
-                                          : 'BEFORE'}
-                                      </span>
-                                    </div>
+                                  afterLabel={
+                                    activeTool.id === 'img-42-compare-slider' && toolFiles.length >= 2
+                                      ? `IMAGE #2 (${toolFiles[1].name})`
+                                      : BEFORE_AFTER_COMPARE_TOOL_IDS.has(activeTool.id)
+                                      ? `AFTER (${activeTool.name})`
+                                      : activeTool.name
+                                  }
+                                  splitPercent={compareSplit}
+                                  onChangeSplit={setCompareSplit}
+                                  showCurtain={Boolean(
+                                    BEFORE_AFTER_COMPARE_TOOL_IDS.has(activeTool.id) &&
+                                      showCompareCurtain &&
+                                      toolActiveFile?.imageDataUrl
                                   )}
-                                <span className="absolute top-2 right-2 bg-indigo-600/90 text-white text-[10px] font-mono px-2 py-0.5 rounded-xs">
-                                  {activeTool.id === 'img-42-compare-slider' && toolFiles.length >= 2
-                                    ? `IMAGE #2 (${toolFiles[1].name})`
-                                    : BEFORE_AFTER_COMPARE_TOOL_IDS.has(activeTool.id)
-                                    ? `AFTER (${activeTool.name})`
-                                    : activeTool.name}
-                                </span>
+                                  zoomScale={imageStageZoom === 200 ? 1.5 : 1}
+                                />
                               </div>
+
+                              <LiveImageHistogramDiffCard
+                                beforeSrc={toolActiveFile?.imageDataUrl || null}
+                                afterSrc={
+                                  activeTool.id === 'img-42-compare-slider' &&
+                                  toolImageResult.extraMeta?.afterDataUrl
+                                    ? String(toolImageResult.extraMeta.afterDataUrl)
+                                    : toolImageResult.outputDataUrl
+                                }
+                              />
 
                               {/* Interactive Click-to-Copy HEX Color Swatches for #39 Eyedropper & #40 Palette Generator */}
                               {(Array.isArray(toolImageResult.extraMeta?.swatches) ||
@@ -4032,19 +5911,16 @@ function FormaStudioWorkspace() {
                           )
                         ) : toolActiveFile ? (
                           toolActiveFile.canRenderAsImg && toolActiveFile.imageDataUrl ? (
-                            <div className="relative max-w-full overflow-auto rounded-lg border border-slate-300 dark:border-slate-700 shadow-lg bg-slate-900">
+                            <div className="relative my-auto max-w-full overflow-auto rounded-xl border border-slate-300 dark:border-slate-700 shadow-lg bg-slate-900">
                               <img
                                 src={toolActiveFile.imageDataUrl}
                                 alt={toolActiveFile.name}
                                 referrerPolicy="no-referrer"
-                                style={
-                                  imageStageZoom === 100
-                                    ? { transform: 'scale(1)', transformOrigin: 'center' }
-                                    : imageStageZoom === 200
-                                    ? { transform: 'scale(1.5)', transformOrigin: 'center' }
-                                    : undefined
-                                }
-                                className="max-h-[340px] w-auto object-contain block transition-transform"
+                                style={{
+                                  transform: `scale(${imageStageZoom === 200 ? 1.5 : 1}) rotate(${stageRotateDeg}deg) scaleX(${stageFlipH ? -1 : 1})`,
+                                  transformOrigin: 'center',
+                                }}
+                                className="max-h-[340px] w-auto object-contain block transition-transform duration-300 ease-out"
                               />
                             </div>
                           ) : (
@@ -4060,15 +5936,61 @@ function FormaStudioWorkspace() {
                             </div>
                           )
                         ) : (
-                          <div className="w-full flex-1 flex flex-col items-center justify-center text-center p-8 border border-dashed border-slate-300 dark:border-slate-800 rounded-lg">
-                            <ImageIcon className="w-8 h-8 text-slate-400 mb-2" />
-                            <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md">
-                              {isStandaloneImgTool
-                                ? `Configure options in the Parameter Inspector and click "Run ${activeTool.name}" to generate output.`
-                                : `Upload ${
-                                    isMultiFileTool ? '2 or more images' : 'an image file'
-                                  } above to preview and run "${activeTool.name}".`}
-                            </p>
+                          <div
+                            onClick={() => {
+                              if (!isStandaloneImgTool) fileInputRef.current?.click();
+                            }}
+                            className={`w-full flex-1 flex flex-col items-center justify-center text-center p-4 sm:p-6 bg-studio-dots border border-dashed border-slate-300/80 dark:border-slate-700/80 rounded-2xl space-y-3 transition-all ${
+                              !isStandaloneImgTool
+                                ? 'cursor-pointer hover:border-indigo-500/60 hover:bg-indigo-500/[0.03]'
+                                : ''
+                            }`}
+                          >
+                            <AnimatedCircularIcon
+                              icon={isStandaloneImgTool ? Sparkles : ImageIcon}
+                              tone="indigo"
+                              size="md"
+                            />
+                            <div className="space-y-1.5 max-w-md">
+                              <h3 className="text-sm font-bold text-slate-900 dark:text-white font-display">
+                                {isStandaloneImgTool
+                                  ? 'Canvas Generator Ready'
+                                  : 'Image Canvas Ready'}
+                              </h3>
+                              <p className="text-xs text-slate-600 dark:text-slate-400">
+                                {isStandaloneImgTool
+                                  ? `Configure parameters in the inspector and click "Run ${activeTool.name}" to generate output.`
+                                  : `Upload ${
+                                      isMultiFileTool ? '2 or more images' : 'an image file'
+                                    } above to preview live renders and run "${activeTool.name}".`}
+                              </p>
+                            </div>
+                            {!isStandaloneImgTool && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  fileInputRef.current?.click();
+                                }}
+                                className="px-4 py-2 text-xs font-semibold text-white btn-accent-indigo rounded-xl flex items-center gap-1.5 group"
+                              >
+                                <Upload className="w-3.5 h-3.5 icon-spring" />
+                                <span>{isMultiFileTool ? 'Select Images' : 'Select Image'}</span>
+                              </button>
+                            )}
+                            <div className="flex flex-wrap items-center justify-center gap-2 text-[11px] font-mono">
+                              <span className="px-2.5 py-1 rounded-full glass-well text-slate-600 dark:text-slate-300">
+                                1. Input
+                              </span>
+                              <span className="text-slate-400">→</span>
+                              <span className="px-2.5 py-1 rounded-full glass-well text-slate-600 dark:text-slate-300">
+                                2. Configure
+                              </span>
+                              <span className="text-slate-400">→</span>
+                              <span className="px-2.5 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400 uppercase font-semibold">
+                                3. .{activeTool.outputExt}
+                              </span>
+                            </div>
                           </div>
                         )}
 
@@ -4114,10 +6036,10 @@ function FormaStudioWorkspace() {
                                       },
                                     }));
                                   }}
-                                  className={`px-2.5 py-1 text-[11px] font-mono rounded-md border whitespace-nowrap shrink-0 transition-colors ${
+                                  className={`px-2.5 py-1 text-[11px] font-mono rounded-full border whitespace-nowrap shrink-0 transition-all ${
                                     Number(toolParams.presetIndex) === preset.id
-                                      ? 'bg-indigo-600 text-white border-indigo-600'
-                                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-indigo-500'
+                                      ? 'liquid-glass-pill-indigo font-bold border-transparent'
+                                      : 'glass-well text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-indigo-500'
                                   }`}
                                 >
                                   #{preset.code} · {preset.name}
@@ -4129,35 +6051,33 @@ function FormaStudioWorkspace() {
                       </div>
                     )}
 
-                    {/* Web Worker Progress Bar */}
+                    {/* Animated Dual Circular + Gradient Linear Worker Progress */}
                     {isProcessing && (
-                      <div className="mt-4 p-3 bg-slate-900/95 text-white rounded-lg space-y-1.5">
-                        <div className="flex items-center justify-between text-xs font-mono tabular-nums">
-                          <span>Running {activeTool.engineLabel}...</span>
-                          <span>{workerProgress}%</span>
-                        </div>
-                        <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                          <div
-                            className="h-full bg-blue-500 transition-all duration-150"
-                            style={{ width: `${workerProgress}%` }}
-                          />
-                        </div>
+                      <div className="mt-4">
+                        <AnimatedProcessingMeter
+                          progress={workerProgress}
+                          label={`Running ${activeTool.engineLabel}...`}
+                          accent={activeSection === 'image' ? 'indigo' : 'blue'}
+                        />
                       </div>
                     )}
                   </div>
 
-                  {/* Output Result Banner with Byte Delta Badge + Batch ZIP Inspector + Explicit Open PDF + Cross-Tool Handoff */}
+                  {/* Output Result Banner with Byte Delta Badge + Batch ZIP Inspector + Quick Share + Open PDF */}
                   {((activeSection === 'pdf' && toolPdfResult) ||
                     (activeSection === 'image' && toolImageResult)) && (
-                    <div
+                    <motion.div
                       ref={outputBannerRef}
-                      className="p-4 bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/70 rounded-xl space-y-3"
+                      initial={{ opacity: 0, y: 12, scale: 0.98 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+                      className="p-4 sm:p-5 glass-card glass-specular border-emerald-500/35 rounded-2xl space-y-3.5"
                     >
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="flex items-start gap-3 min-w-0">
-                          <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                          <AnimatedSelfDrawCheckmark size={28} className="mt-0.5" />
                           <div className="min-w-0">
-                            <div className="text-xs font-bold text-emerald-950 dark:text-emerald-100 break-all flex flex-wrap items-center gap-2">
+                            <div className="text-xs font-bold text-slate-900 dark:text-emerald-100 break-all flex flex-wrap items-center gap-2">
                               <span>
                                 {activeSection === 'pdf'
                                   ? toolPdfResult?.fileName
@@ -4173,7 +6093,7 @@ function FormaStudioWorkspace() {
                                 KB)
                               </span>
                               {toolActiveFile && toolActiveFile.sizeBytes > 0 && (
-                                <span className="px-2 py-0.5 text-[10px] font-mono rounded bg-emerald-600/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30">
+                                <span className="px-2 py-0.5 text-[10px] font-mono rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
                                   Input {(toolActiveFile.sizeBytes / 1024).toFixed(1)} KB → Output{' '}
                                   {(
                                     ((activeSection === 'pdf'
@@ -4193,7 +6113,7 @@ function FormaStudioWorkspace() {
                                 </span>
                               )}
                             </div>
-                            <p className="text-xs text-emerald-800 dark:text-emerald-200/90 mt-0.5">
+                            <p className="text-xs text-slate-600 dark:text-emerald-200/80 mt-0.5">
                               {activeSection === 'pdf'
                                 ? toolPdfResult?.summary
                                 : toolImageResult?.summary}
@@ -4209,9 +6129,9 @@ function FormaStudioWorkspace() {
                             <button
                               type="button"
                               onClick={handleUseOutputInCurrentTool}
-                              className="px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border border-emerald-300 dark:border-emerald-700 hover:border-blue-500 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                              className="px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 glass-well hover:border-blue-500 rounded-full flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 tactile-press group"
                             >
-                              <ArrowUpRight className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                              <ArrowUpRight className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 icon-spring" />
                               <span>Use Output as Input</span>
                             </button>
                           )}
@@ -4220,6 +6140,7 @@ function FormaStudioWorkspace() {
                               <button
                                 type="button"
                                 onClick={async () => {
+                                  if (!requireAuthForAction('copy processed images')) return;
                                   try {
                                     const blob = new Blob(
                                       [toolImageResult.outputBytes as unknown as BlobPart],
@@ -4232,21 +6153,33 @@ function FormaStudioWorkspace() {
                                       await navigator.clipboard.write([
                                         new ClipboardItem({ 'image/png': blob }),
                                       ]);
+                                      setCopiedActionBadge('copy-img');
+                                      setTimeout(() => setCopiedActionBadge((cur) => (cur === 'copy-img' ? null : cur)), 1600);
                                       pushToast('Copied image to clipboard', 'success');
                                     } else {
                                       await navigator.clipboard.writeText(
                                         toolImageResult.outputDataUrl
                                       );
+                                      setCopiedActionBadge('copy-img');
+                                      setTimeout(() => setCopiedActionBadge((cur) => (cur === 'copy-img' ? null : cur)), 1600);
                                       pushToast('Copied image data URL to clipboard', 'success');
                                     }
                                   } catch {
                                     pushToast('Clipboard copy not supported in this context', 'info');
                                   }
                                 }}
-                                className="px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border border-emerald-300 dark:border-emerald-700 hover:border-indigo-500 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                                className={`px-3 py-2 text-xs font-semibold rounded-full flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 tactile-press group ${
+                                  copiedActionBadge === 'copy-img'
+                                    ? 'liquid-glass-pill-emerald liquid-bubble-pop font-bold'
+                                    : 'text-slate-800 dark:text-slate-100 glass-well hover:border-indigo-500'
+                                }`}
                               >
-                                <Copy className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-                                <span>Copy Image</span>
+                                {copiedActionBadge === 'copy-img' ? (
+                                  <Check className="w-3.5 h-3.5 icon-spring" />
+                                ) : (
+                                  <Copy className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 icon-spring" />
+                                )}
+                                <span>{copiedActionBadge === 'copy-img' ? 'Copied' : 'Copy Image'}</span>
                               </button>
                             )}
                           {activeSection === 'pdf' &&
@@ -4260,18 +6193,35 @@ function FormaStudioWorkspace() {
                                     toolPdfResult.visualMeta
                                   )
                                 }
-                                className="px-3 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                                className="px-3 py-2 text-xs font-semibold text-white btn-accent-blue rounded-full flex items-center gap-1.5 whitespace-nowrap shrink-0 tactile-press group"
                               >
-                                <Maximize2 className="w-3.5 h-3.5" />
+                                <Maximize2 className="w-3.5 h-3.5 icon-spring" />
                                 <span>Open PDF</span>
                               </button>
                             )}
                           <button
                             type="button"
-                            onClick={handleDownloadOutput}
-                            className="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                            onClick={() => {
+                              setCopiedActionBadge('share');
+                              setTimeout(() => setCopiedActionBadge((cur) => (cur === 'share' ? null : cur)), 1200);
+                              handleShareOutput();
+                            }}
+                            data-testid="quick-share-output-button"
+                            className={`px-3 py-2 text-xs font-semibold rounded-full flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 tactile-press group ${
+                              copiedActionBadge === 'share'
+                                ? 'liquid-glass-pill-emerald liquid-bubble-pop font-bold'
+                                : 'text-slate-800 dark:text-slate-100 glass-well hover:border-emerald-500'
+                            }`}
                           >
-                            <Download className="w-3.5 h-3.5" />
+                            <Share2 className="w-3.5 h-3.5 text-emerald-500 icon-spring" />
+                            <span>{copiedActionBadge === 'share' ? 'Sharing...' : 'Share'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleDownloadOutput}
+                            className="px-4 py-2 text-xs font-semibold text-white btn-accent-emerald rounded-full flex items-center gap-1.5 whitespace-nowrap shrink-0 tactile-press group"
+                          >
+                            <Download className="w-3.5 h-3.5 icon-spring" />
                             <span>Download Output</span>
                           </button>
                         </div>
@@ -4279,10 +6229,10 @@ function FormaStudioWorkspace() {
 
                       {/* Batch ZIP File Inspector Table with Individual Entry Preview & Download */}
                       {toolZipEntries.length > 0 && (
-                        <div className="pt-2.5 border-t border-emerald-200/80 dark:border-emerald-900/60 space-y-1.5">
-                          <div className="flex items-center justify-between text-[11px] font-mono text-emerald-900 dark:text-emerald-200 font-semibold">
+                        <div className="pt-3 border-t border-slate-200/70 dark:border-slate-800 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-emerald-700 dark:text-emerald-300 font-semibold">
                             <span className="flex items-center gap-1.5">
-                              <Archive className="w-3.5 h-3.5 text-emerald-600" />
+                              <Archive className="w-3.5 h-3.5 text-emerald-500" />
                               <span>
                                 ZIP Archive Inspector ({toolZipEntries.length} packaged files)
                               </span>
@@ -4295,7 +6245,7 @@ function FormaStudioWorkspace() {
                               KB
                             </span>
                           </div>
-                          <div className="max-h-40 overflow-y-auto bg-white/90 dark:bg-slate-900/90 border border-emerald-200 dark:border-emerald-800/70 rounded-lg divide-y divide-slate-100 dark:divide-slate-800/60 text-xs font-mono">
+                          <div className="max-h-40 overflow-y-auto glass-well rounded-2xl divide-y divide-slate-200/60 dark:divide-slate-800/60 text-xs font-mono">
                             {toolZipEntries.map((entry) => {
                               const lower = entry.name.toLowerCase();
                               const isPdfEntry = lower.endsWith('.pdf');
@@ -4308,7 +6258,7 @@ function FormaStudioWorkspace() {
                               return (
                                 <div
                                   key={entry.name}
-                                  className="px-3 py-1.5 flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200"
+                                  className="px-3.5 py-2 flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200"
                                 >
                                   <span className="truncate">{entry.name}</span>
                                   <div className="flex items-center gap-2 shrink-0">
@@ -4341,7 +6291,7 @@ function FormaStudioWorkspace() {
                                             });
                                           }
                                         }}
-                                        className="px-2 py-0.5 text-[10px] font-sans font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-blue-600 hover:text-white rounded"
+                                        className="px-2.5 py-1 text-[10px] font-sans font-semibold glass-card hover:border-blue-500 rounded-lg"
                                       >
                                         Preview
                                       </button>
@@ -4351,7 +6301,7 @@ function FormaStudioWorkspace() {
                                       onClick={() =>
                                         triggerDownloadBytes(entry.name, entryMime, entry.bytes)
                                       }
-                                      className="px-2 py-0.5 text-[10px] font-sans font-semibold bg-emerald-600 hover:bg-emerald-500 text-white rounded"
+                                      className="px-2.5 py-1 text-[10px] font-sans font-semibold btn-accent-emerald text-white rounded-lg"
                                     >
                                       Download
                                     </button>
@@ -4363,41 +6313,89 @@ function FormaStudioWorkspace() {
                         </div>
                       )}
 
-                      {/* Explicit Output Handoff Control */}
+                      {/* Section 4 Upgrade 2: Tool-to-Tool Chaining ("Continue in Another Tool") */}
                       {((activeSection === 'pdf' && toolPdfResult?.mimeType === 'application/pdf') ||
                         activeSection === 'image') && (
-                        <div className="pt-2.5 border-t border-emerald-200/80 dark:border-emerald-900/60 flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <span className="font-medium text-emerald-900 dark:text-emerald-200">
-                            Explicit Handoff (Send this output to a tool):
-                          </span>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <select
-                              aria-label="Choose destination tool for output handoff"
-                              value={handoffTargetToolId}
-                              onChange={(e) => setHandoffTargetToolId(e.target.value)}
-                              className="bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 max-w-[230px]"
-                            >
-                              <option value="current">Use Output in Current Tool</option>
-                              {(activeSection === 'pdf' ? PDF_TOOLS : IMAGE_TOOLS)
-                                .filter((t) => t.id !== activeTool.id && t.number !== 57)
-                                .map((t) => (
-                                  <option key={t.id} value={t.id}>
-                                    #{t.number} {t.name}
-                                  </option>
-                                ))}
-                            </select>
-                            <button
-                              type="button"
-                              onClick={handleSendOutputToTool}
-                              className="px-3 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:border-blue-500 rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                            >
-                              <Send className="w-3 h-3" />
-                              <span>Send Output</span>
-                            </button>
+                        <div className="pt-3 border-t border-slate-200/70 dark:border-slate-800 space-y-2.5 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold text-slate-800 dark:text-emerald-100 flex items-center gap-1.5">
+                              <Zap className="w-3.5 h-3.5 text-amber-500" />
+                              <span>Continue in Another Tool:</span>
+                            </span>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <select
+                                aria-label="Choose destination tool for output handoff"
+                                value={handoffTargetToolId}
+                                onChange={(e) => setHandoffTargetToolId(e.target.value)}
+                                className="glass-well rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 max-w-[230px] focus:outline-none"
+                              >
+                                <option value="current">Use Output in Current Tool</option>
+                                {(activeSection === 'pdf' ? PDF_TOOLS : IMAGE_TOOLS)
+                                  .filter((t) => t.id !== activeTool.id && t.number !== 57)
+                                  .map((t) => (
+                                    <option key={t.id} value={t.id}>
+                                      #{t.number} {t.name}
+                                    </option>
+                                  ))}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => handleSendOutputToTool()}
+                                data-testid="handoff-send-output-button"
+                                className="px-3 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 glass-well hover:border-blue-500 rounded-xl flex items-center gap-1.5 whitespace-nowrap shrink-0 group tactile-press"
+                              >
+                                <Send className="w-3 h-3 icon-slide-x" />
+                                <span>Send Output</span>
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* 1-Tap Curated Next-Step Chaining Pills */}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500 dark:text-slate-400 mr-1">
+                              Quick Chain:
+                            </span>
+                            {(activeSection === 'pdf'
+                              ? [
+                                  { id: 'pdf-46-compress', label: 'Compress PDF' },
+                                  { id: 'pdf-31-encrypt', label: 'Protect / Password' },
+                                  { id: 'pdf-34-add-watermark', label: 'Add Watermark' },
+                                  { id: 'pdf-2-split', label: 'Split Pages' },
+                                  { id: 'pdf-16-to-image', label: 'PDF to PNG' },
+                                ]
+                              : [
+                                  { id: 'img-1-single-resize', label: 'Resize Image' },
+                                  { id: 'img-7-resize-bytes', label: 'Compress Target KB' },
+                                  { id: 'img-11-to-webp', label: 'Convert to WebP' },
+                                  { id: 'img-18-to-pdf', label: 'Convert to PDF' },
+                                  { id: 'img-32-watermark', label: 'Add Watermark' },
+                                ]
+                            )
+                              .filter((item) => item.id !== activeTool.id)
+                              .map((item, idx) => (
+                                <motion.button
+                                  key={item.id}
+                                  initial={{ opacity: 0, y: 6, scale: 0.94 }}
+                                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                                  transition={{
+                                    delay: idx * 0.04,
+                                    type: 'spring',
+                                    stiffness: 440,
+                                    damping: 28,
+                                  }}
+                                  type="button"
+                                  onClick={() => handleSendOutputToTool(item.id)}
+                                  data-testid={`quick-chain-${item.id}`}
+                                  className="px-2.5 py-1 rounded-full glass-well glass-card-hover hover:border-blue-500/70 hover:text-blue-700 dark:hover:text-blue-300 text-[11px] font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1 transition-all tactile-press"
+                                >
+                                  <span>{item.label}</span>
+                                  <ArrowUpRight className="w-3 h-3 icon-spring" />
+                                </motion.button>
+                              ))}
                           </div>
                         </div>
                       )}
-                    </div>
+                    </motion.div>
                   )}
                 </div>
               </div>
@@ -4408,17 +6406,36 @@ function FormaStudioWorkspace() {
       </main>
 
       {/* Minimal Footer */}
-      <footer className="px-4 sm:px-6 py-3 bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+      <footer className="px-4 sm:px-6 pt-3 pb-24 md:pb-3.5 glass-panel border-t flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
         <div>
           Forma Studio — {TOTAL_TOOLS_COUNT} Tools ({PDF_TOOLS.length} PDF · {IMAGE_TOOLS.length} Image · {EXTRA_TOOLS.length} Calculator &amp; Converter) · 100% Local Browser Processing
         </div>
         <div className="flex flex-wrap items-center justify-center gap-3 font-mono tabular-nums">
           <button
             type="button"
-            onClick={() => setIsShortcutsOpen(true)}
-            className="hover:text-blue-600 dark:hover:text-blue-400 flex items-center gap-1"
+            onClick={() => handleDownloadApk(false)}
+            data-testid="footer-download-apk-button"
+            className="hover:text-emerald-600 dark:hover:text-emerald-400 flex items-center gap-1 group"
           >
-            <Keyboard className="w-3.5 h-3.5" />
+            <Smartphone className="w-3.5 h-3.5 text-emerald-500 icon-spring" />
+            <span>{apkChecking ? 'Checking APK...' : 'Download APK'}</span>
+          </button>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            onClick={() => setIsSettingsOpen(true)}
+            className="hover:text-blue-600 dark:hover:text-blue-400 flex items-center gap-1 group"
+          >
+            <Settings className="w-3.5 h-3.5 icon-gear-spin" />
+            <span>Settings</span>
+          </button>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            onClick={() => setIsShortcutsOpen(true)}
+            className="hover:text-blue-600 dark:hover:text-blue-400 flex items-center gap-1 group"
+          >
+            <Keyboard className="w-3.5 h-3.5 icon-spring" />
             <span>Shortcuts (?)</span>
           </button>
           <span aria-hidden="true">·</span>
@@ -4442,7 +6459,7 @@ function FormaStudioWorkspace() {
         </div>
       </footer>
 
-      {/* Global Cmd+K Search Modal */}
+      {/* Global Cmd+K Command Palette & Quick Studio Actions */}
       <CommandSearchModal
         isOpen={isSearchOpen}
         onClose={() => setIsSearchOpen(false)}
@@ -4450,318 +6467,775 @@ function FormaStudioWorkspace() {
         pinnedToolIds={pinnedToolIds}
         recentToolIds={recentToolIds}
         onTogglePinTool={togglePinTool}
+        quickActions={commandPaletteActions}
       />
 
       {/* Keyboard Shortcuts Cheat-Sheet Modal */}
-      {isShortcutsOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Keyboard Shortcuts Cheat-Sheet"
-        >
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Keyboard className="w-4 h-4 text-blue-600" />
-                <span className="text-sm font-bold text-slate-900 dark:text-white">
-                  Keyboard Shortcuts
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsShortcutsOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-5 space-y-2.5 text-xs">
-              {[
-                { keys: 'Cmd / Ctrl + K', desc: `Open Global Command Search (${TOTAL_TOOLS_COUNT} Tools)` },
-                { keys: 'Alt + 1 / 2 / 3', desc: 'Jump to PDF / Image / Calc & Converter Studio' },
-                { keys: 'Alt + 4 / 5', desc: 'Jump to Pipelines (#57) / History & Logs (#60)' },
-                { keys: '?', desc: 'Toggle Keyboard Shortcuts Cheat-Sheet' },
-                { keys: 'Esc', desc: 'Close active modal, PDF viewer, or drawer' },
-              ].map((sc) => (
-                <div
-                  key={sc.keys}
-                  className="flex items-center justify-between gap-3 py-1.5 border-b border-slate-100 dark:border-slate-800/70"
-                >
-                  <span className="text-slate-600 dark:text-slate-300">{sc.desc}</span>
-                  <kbd className="px-2 py-1 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded font-mono text-[11px] font-semibold text-slate-800 dark:text-slate-200 shrink-0">
-                    {sc.keys}
-                  </kbd>
+      <AnimatePresence>
+        {isShortcutsOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            onClick={() => setIsShortcutsOpen(false)}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Keyboard Shortcuts Cheat-Sheet"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94, y: 14 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, y: 14 }}
+              transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md glass-card rounded-2xl shadow-2xl overflow-hidden"
+            >
+              <div className="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <AnimatedCircularIcon icon={Keyboard} tone="blue" size="sm" />
+                  <span className="text-sm font-bold text-slate-900 dark:text-white font-display">
+                    Keyboard Shortcuts
+                  </span>
                 </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
+                <button
+                  type="button"
+                  onClick={() => setIsShortcutsOpen(false)}
+                  aria-label="Close shortcuts"
+                  className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-xl glass-well group"
+                >
+                  <X className="w-4 h-4 icon-spring" />
+                </button>
+              </div>
+              <div className="p-4 space-y-2 text-xs">
+                {[
+                  { keys: 'Cmd / Ctrl + K', desc: `Open Global Command Search (${TOTAL_TOOLS_COUNT} Tools)` },
+                  { keys: 'Alt + 1 / 2 / 3', desc: 'Jump to PDF / Image / Calc & Converter Studio' },
+                  { keys: 'Alt + 4 / 5', desc: 'Jump to Pipelines (#57) / History & Logs (#60)' },
+                  { keys: '?', desc: 'Toggle Keyboard Shortcuts Cheat-Sheet' },
+                  { keys: 'Esc', desc: 'Close active modal, Settings, PDF viewer, or drawer' },
+                ].map((sc) => (
+                  <div
+                    key={sc.keys}
+                    className="flex items-center justify-between gap-3 py-2 border-b border-slate-200/60 dark:border-slate-800/70 last:border-b-0"
+                  >
+                    <span className="text-slate-600 dark:text-slate-300">{sc.desc}</span>
+                    <kbd className="px-2.5 py-1 glass-well rounded-lg font-mono text-[11px] font-semibold text-slate-800 dark:text-slate-200 shrink-0">
+                      {sc.keys}
+                    </kbd>
+                  </div>
+                ))}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      {/* Non-Blocking Toast Notification Stack */}
-      {toasts.length > 0 && (
-        <div
-          aria-live="polite"
-          className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"
-        >
+      {/* Primary Target #8: Non-Blocking Liquid Glass Name-Pill Toast Stack */}
+      <div
+        aria-live="polite"
+        className="fixed bottom-20 md:bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 max-w-md w-[calc(100vw-1.5rem)] pointer-events-none"
+      >
+        <AnimatePresence>
           {toasts.map((t) => (
-            <div
+            <motion.div
               key={t.id}
-              className={`px-3.5 py-2.5 rounded-xl shadow-lg border text-xs font-medium pointer-events-auto flex items-center justify-between gap-2 ${
+              layout
+              initial={{ opacity: 0, y: 16, scale: 0.9 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.92 }}
+              transition={{ type: 'spring', stiffness: 440, damping: 30, mass: 0.8 }}
+              className={`px-3.5 py-2 rounded-full shadow-2xl text-xs font-semibold pointer-events-auto flex items-center justify-between gap-2.5 max-w-full ${
                 t.tone === 'success'
-                  ? 'bg-emerald-900/95 text-emerald-100 border-emerald-700'
-                  : 'bg-slate-900/95 text-slate-100 border-slate-700'
+                  ? 'liquid-glass-pill-emerald'
+                  : t.tone === 'warning'
+                  ? 'liquid-glass-pill-amber'
+                  : 'liquid-glass-pill-blue'
               }`}
             >
-              <span>{t.message}</span>
-            </div>
+              <span className="flex items-center gap-2 min-w-0">
+                {t.tone === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0 icon-spring" />
+                ) : t.tone === 'warning' ? (
+                  <ShieldAlert className="w-4 h-4 shrink-0 icon-spring" />
+                ) : (
+                  <Sparkles className="w-4 h-4 shrink-0 icon-spring" />
+                )}
+                <span className="leading-snug">{t.message}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setToasts((prev) => prev.filter((item) => item.id !== t.id))}
+                aria-label="Dismiss notification"
+                className="p-0.5 rounded-full opacity-75 hover:opacity-100 shrink-0 transition-opacity"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </motion.div>
           ))}
-        </div>
-      )}
+        </AnimatePresence>
+      </div>
 
       {/* In-App Full-Screen PDF Viewer Modal */}
-      {pdfViewerModal && (
-        <div
-          className="fixed inset-0 z-50 flex flex-col bg-slate-950/95 text-slate-100"
-          role="dialog"
-          aria-modal="true"
-          aria-label="In-App Full-Screen PDF Viewer"
-        >
-          {/* Modal Top Control Bar */}
-          <div className="px-4 sm:px-6 py-3 bg-slate-900 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-xs font-bold font-mono text-white truncate">
-                {pdfViewerModal.fileName}
-              </div>
-              <div className="text-[11px] font-mono text-slate-400">
-                {pdfViewerModal.pages.length} Page(s) ·{' '}
-                {(pdfViewerModal.sizeBytes / 1024).toFixed(1)} KB
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1 p-0.5 bg-slate-800 rounded-lg text-xs">
-                <button
-                  type="button"
-                  onClick={() => setPdfModalTab('sheets')}
-                  className={`px-2.5 py-1 rounded-md font-medium ${
-                    pdfModalTab === 'sheets' ? 'bg-blue-600 text-white' : 'text-slate-300'
-                  }`}
-                >
-                  Visual Sheets
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPdfModalTab('native')}
-                  className={`px-2.5 py-1 rounded-md font-medium ${
-                    pdfModalTab === 'native' ? 'bg-blue-600 text-white' : 'text-slate-300'
-                  }`}
-                >
-                  Browser PDF Frame
-                </button>
-              </div>
-
-              {pdfModalTab === 'sheets' && (
-                <>
-                  <div className="flex items-center gap-1 bg-slate-800 rounded-lg px-2 py-1 text-xs font-mono">
-                    <button
-                      type="button"
-                      onClick={() => setPdfModalZoom((z) => Math.max(50, z - 25))}
-                      aria-label="Zoom out"
-                      className="p-1 hover:text-white text-slate-300"
-                    >
-                      <ZoomOut className="w-3.5 h-3.5" />
-                    </button>
-                    <span className="px-1.5 tabular-nums">{pdfModalZoom}%</span>
-                    <button
-                      type="button"
-                      onClick={() => setPdfModalZoom((z) => Math.min(200, z + 25))}
-                      aria-label="Zoom in"
-                      className="p-1 hover:text-white text-slate-300"
-                    >
-                      <ZoomIn className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPdfModalZoom(85)}
-                      className="px-1.5 py-0.5 text-[10px] hover:text-white text-slate-300 border-l border-slate-700"
-                    >
-                      Fit Width
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPdfModalZoom(100)}
-                      className="px-1.5 py-0.5 text-[10px] hover:text-white text-slate-300"
-                    >
-                      100%
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPdfModalZoom(150)}
-                      className="px-1.5 py-0.5 text-[10px] hover:text-white text-slate-300"
-                    >
-                      150%
-                    </button>
+      <AnimatePresence>
+        {pdfViewerModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="fixed inset-0 z-50 flex flex-col bg-slate-950/92 backdrop-blur-md text-slate-100"
+            role="dialog"
+            aria-modal="true"
+            aria-label="In-App Full-Screen PDF Viewer"
+          >
+            {/* Modal Top Control Bar */}
+            <motion.div
+              initial={{ opacity: 0, y: -12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+              className="px-3.5 sm:px-5 py-2.5 bg-slate-900/90 backdrop-blur-xl border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2.5"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <AnimatedCircularIcon icon={FileText} tone="blue" size="sm" />
+                <div className="min-w-0">
+                  <div className="text-xs font-bold font-mono text-white truncate">
+                    {pdfViewerModal.fileName}
                   </div>
-
-                  {/* Page Jump Input */}
-                  <div className="flex items-center gap-1.5 bg-slate-800 rounded-lg px-2.5 py-1 text-xs font-mono">
-                    <span className="text-slate-400">Page</span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={Math.max(1, pdfViewerModal.pages.length)}
-                      value={pdfJumpPageInput}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setPdfJumpPageInput(val);
-                        const pageNum = Math.max(
-                          1,
-                          Math.min(pdfViewerModal.pages.length, Number(val) || 1)
-                        );
-                        const el = document.getElementById(`pdf-modal-page-${pageNum}`);
-                        el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                      }}
-                      className="w-12 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-center text-white"
-                    />
-                    <span className="text-slate-400">of {pdfViewerModal.pages.length}</span>
+                  <div className="text-[11px] font-mono text-slate-400">
+                    {pdfViewerModal.pages.length} Page(s) ·{' '}
+                    {(pdfViewerModal.sizeBytes / 1024).toFixed(1)} KB
                   </div>
-                </>
-              )}
-
-              {pdfViewerModal.blobUrl && (
-                <a
-                  href={pdfViewerModal.blobUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-3 py-1.5 text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg flex items-center gap-1.5"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Open in New Tab</span>
-                </a>
-              )}
-
-              <button
-                type="button"
-                onClick={() =>
-                  triggerDownloadBytes(
-                    pdfViewerModal.fileName,
-                    'application/pdf',
-                    pdfViewerModal.bytes
-                  )
-                }
-                className="px-3 py-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg flex items-center gap-1.5"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Download PDF</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setPdfViewerModal(null)}
-                aria-label="Close PDF viewer"
-                className="p-1.5 text-slate-400 hover:text-white bg-slate-800 rounded-lg"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
-          {/* Modal Viewport */}
-          <div className="flex-1 overflow-auto p-4 sm:p-8 flex flex-col items-center gap-6">
-            {pdfModalTab === 'native' && pdfViewerModal.blobUrl ? (
-              <iframe
-                src={pdfViewerModal.blobUrl}
-                title={pdfViewerModal.fileName}
-                className="w-full max-w-5xl h-full min-h-[75vh] rounded-lg bg-white border border-slate-700"
-              />
-            ) : (
-              pdfViewerModal.pages.map((p) =>
-                renderVisualPdfSheet(
-                  p,
-                  pdfViewerModal.visualMeta,
-                  pdfViewerModal.pages.length,
-                  pdfModalZoom / 100
-                )
-              )
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Non-PDF Asset Preview Modal (Images, Text, CSV, XML, SVG, ZIP) */}
-      {assetPreviewModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Output Asset Preview"
-        >
-          <div className="w-full max-w-3xl max-h-[88vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl flex flex-col overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-sm font-bold font-mono text-slate-900 dark:text-white truncate">
-                  {assetPreviewModal.title}
-                </div>
-                <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                  {assetPreviewModal.subtitle}
                 </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-0.5 p-0.5 bg-slate-800/90 border border-slate-700/70 rounded-full text-xs">
+                  {(
+                    [
+                      { id: 'sheets' as const, label: 'Visual Sheets' },
+                      { id: 'native' as const, label: 'Browser PDF Frame' },
+                    ] as const
+                  ).map((mTab) => {
+                    const isModalTabActive = pdfModalTab === mTab.id;
+                    return (
+                      <button
+                        key={mTab.id}
+                        type="button"
+                        onClick={() => setPdfModalTab(mTab.id)}
+                        className={`relative isolate px-3 py-1 rounded-full font-semibold transition-colors z-10 ${
+                          isModalTabActive ? 'text-white' : 'text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        {isModalTabActive && (
+                          <motion.span
+                            layoutId="pdf-modal-tab-pill"
+                            transition={{ type: 'spring', stiffness: 450, damping: 32 }}
+                            className="absolute inset-0 rounded-full bg-blue-600/85 border border-blue-400/50 backdrop-blur-md shadow-sm -z-10 pointer-events-none"
+                          />
+                        )}
+                        {mTab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {pdfModalTab === 'sheets' && (
+                  <>
+                    <div className="flex items-center gap-1 bg-slate-800/90 border border-slate-700/70 rounded-full px-2 py-1 text-xs font-mono">
+                      <button
+                        type="button"
+                        onClick={() => setPdfModalZoom((z) => Math.max(50, z - 25))}
+                        aria-label="Zoom out"
+                        className="p-1 hover:text-white text-slate-300 group"
+                      >
+                        <ZoomOut className="w-3.5 h-3.5 icon-spring" />
+                      </button>
+                      <span className="px-1.5 tabular-nums">{pdfModalZoom}%</span>
+                      <button
+                        type="button"
+                        onClick={() => setPdfModalZoom((z) => Math.min(200, z + 25))}
+                        aria-label="Zoom in"
+                        className="p-1 hover:text-white text-slate-300 group"
+                      >
+                        <ZoomIn className="w-3.5 h-3.5 icon-spring" />
+                      </button>
+                      <div className="hidden sm:flex items-center gap-0.5 pl-1.5 ml-1 border-l border-slate-700">
+                        {[
+                          { label: 'Fit', z: 85 },
+                          { label: '100%', z: 100 },
+                          { label: '150%', z: 150 },
+                        ].map((zp) => {
+                          const isZoomActive = pdfModalZoom === zp.z;
+                          return (
+                            <button
+                              key={zp.label}
+                              type="button"
+                              onClick={() => setPdfModalZoom(zp.z)}
+                              className={`relative isolate px-2 py-0.5 rounded-full text-[10px] transition-colors z-10 ${
+                                isZoomActive ? 'text-white font-bold' : 'text-slate-300 hover:text-white'
+                              }`}
+                            >
+                              {isZoomActive && (
+                                <motion.span
+                                  layoutId="pdf-modal-zoom-pill"
+                                  transition={{ type: 'spring', stiffness: 450, damping: 32 }}
+                                  className="absolute inset-0 rounded-full bg-blue-600/80 border border-blue-400/50 -z-10 pointer-events-none"
+                                />
+                              )}
+                              {zp.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Page Jump Input */}
+                    <div className="flex items-center gap-1.5 bg-slate-800/90 border border-slate-700/70 rounded-xl px-2.5 py-1 text-xs font-mono">
+                      <span className="text-slate-400">Page</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={Math.max(1, pdfViewerModal.pages.length)}
+                        value={pdfJumpPageInput}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setPdfJumpPageInput(val);
+                          const pageNum = Math.max(
+                            1,
+                            Math.min(pdfViewerModal.pages.length, Number(val) || 1)
+                          );
+                          const el = document.getElementById(`pdf-modal-page-${pageNum}`);
+                          el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }}
+                        className="w-11 bg-slate-900 border border-slate-700 rounded-lg px-1 py-0.5 text-center text-white"
+                      />
+                      <span className="text-slate-400">/{pdfViewerModal.pages.length}</span>
+                    </div>
+                  </>
+                )}
+
+                {pdfViewerModal.blobUrl && (
+                  <a
+                    href={pdfViewerModal.blobUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => {
+                      if (!requireAuthForAction('open PDF files in a new browser tab')) {
+                        e.preventDefault();
+                      }
+                    }}
+                    className="px-3 py-1.5 text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl flex items-center gap-1.5 group"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 icon-spring" />
+                    <span className="hidden sm:inline">Open Tab</span>
+                  </a>
+                )}
+
                 <button
                   type="button"
                   onClick={() =>
                     triggerDownloadBytes(
-                      assetPreviewModal.fileName,
-                      assetPreviewModal.mimeType,
-                      assetPreviewModal.bytes
+                      pdfViewerModal.fileName,
+                      'application/pdf',
+                      pdfViewerModal.bytes
                     )
                   }
-                  className="px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg flex items-center gap-1.5"
+                  className="px-3.5 py-1.5 text-xs font-semibold btn-accent-emerald text-white rounded-xl flex items-center gap-1.5 group"
                 >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Download</span>
+                  <Download className="w-3.5 h-3.5 icon-spring" />
+                  <span>Download PDF</span>
                 </button>
+
                 <button
                   type="button"
-                  onClick={() => setAssetPreviewModal(null)}
-                  aria-label="Close preview modal"
-                  className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg"
+                  onClick={() => setPdfViewerModal(null)}
+                  aria-label="Close PDF viewer"
+                  className="p-2 text-slate-400 hover:text-white bg-slate-800/90 border border-slate-700/70 rounded-xl group"
+                >
+                  <X className="w-4 h-4 icon-spring" />
+                </button>
+              </div>
+            </motion.div>
+
+            {/* Modal Viewport */}
+            <div className="flex-1 overflow-auto p-3 sm:p-8 flex flex-col items-center gap-6 bg-studio-dots">
+              {pdfModalTab === 'native' && pdfViewerModal.blobUrl ? (
+                <iframe
+                  src={pdfViewerModal.blobUrl}
+                  title={pdfViewerModal.fileName}
+                  className="w-full max-w-5xl h-full min-h-[75vh] rounded-2xl bg-white border border-slate-700 shadow-2xl"
+                />
+              ) : (
+                pdfViewerModal.pages.map((p) =>
+                  renderVisualPdfSheet(
+                    p,
+                    pdfViewerModal.visualMeta,
+                    pdfViewerModal.pages.length,
+                    pdfModalZoom / 100
+                  )
+                )
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Non-PDF Asset Preview Modal (Images, Text, CSV, XML, SVG, ZIP) */}
+      <AnimatePresence>
+        {assetPreviewModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            onClick={() => setAssetPreviewModal(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Output Asset Preview"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94, y: 14 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, y: 14 }}
+              transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-3xl max-h-[88vh] glass-card rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+            >
+              <div className="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-sm font-bold font-mono text-slate-900 dark:text-white truncate">
+                    {assetPreviewModal.title}
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                    {assetPreviewModal.subtitle}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      triggerDownloadBytes(
+                        assetPreviewModal.fileName,
+                        assetPreviewModal.mimeType,
+                        assetPreviewModal.bytes
+                      )
+                    }
+                    className="px-3.5 py-1.5 text-xs font-semibold text-white btn-accent-emerald rounded-xl flex items-center gap-1.5 group"
+                  >
+                    <Download className="w-3.5 h-3.5 icon-spring" />
+                    <span>Download</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAssetPreviewModal(null)}
+                    aria-label="Close preview modal"
+                    className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-xl glass-well group"
+                  >
+                    <X className="w-4 h-4 icon-spring" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex-1 overflow-auto p-5 flex items-center justify-center bg-studio-dots">
+                {assetPreviewModal.imageDataUrl &&
+                assetPreviewModal.mimeType.startsWith('image/') &&
+                assetPreviewModal.mimeType !== 'image/tiff' ? (
+                  <img
+                    src={assetPreviewModal.imageDataUrl}
+                    alt={assetPreviewModal.fileName}
+                    className="max-h-[65vh] w-auto object-contain rounded-xl border border-slate-200 dark:border-slate-800 shadow-lg"
+                  />
+                ) : assetPreviewModal.previewText ? (
+                  <pre className="w-full p-4 glass-well rounded-xl text-xs font-mono whitespace-pre-wrap break-words text-slate-800 dark:text-slate-200">
+                    {assetPreviewModal.previewText}
+                  </pre>
+                ) : (
+                  <div className="text-center space-y-2.5 p-4 sm:p-5 flex flex-col items-center">
+                    <AnimatedCircularIcon icon={Shield} tone="indigo" size="md" />
+                    <div className="text-sm font-bold font-mono text-slate-900 dark:text-slate-100">
+                      {assetPreviewModal.fileName}
+                    </div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                      Binary Archive / Container ({(assetPreviewModal.bytes.byteLength / 1024).toFixed(1)} KB). Click Download to save.
+                    </div>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Slide-Over Settings & Profile Drawer (Mobile Bottom Sheet / Tablet-Desktop Slide-Over) */}
+      <SettingsDrawer
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        isDark={isDark}
+        onToggleTheme={handleCycleThemeMode}
+        themeMode={themeMode}
+        onChangeThemeMode={handleChangeThemeMode}
+        completionAlertsEnabled={completionAlertsEnabled}
+        onToggleCompletionAlerts={handleToggleCompletionAlerts}
+        isGuest={isGuest}
+        user={user}
+        pinnedCount={pinnedToolIds.length}
+        recentCount={recentToolIds.length}
+        presetsCount={
+          Object.values(customNamedToolPresets).reduce((acc, arr) => acc + arr.length, 0) +
+          Object.keys(savedToolParamPresets).length
+        }
+        outputsCount={completedOutputs.length}
+        totalToolsCount={TOTAL_TOOLS_COUNT}
+        platformMode={pwaInstall.platformMode}
+        canInstallPwa={pwaInstall.canPromptNativeInstall}
+        isIos={pwaInstall.isIos}
+        onTriggerPwaInstall={handleTriggerPwaInstall}
+        onDownloadApk={() => handleDownloadApk(false)}
+        apkChecking={apkChecking}
+        pinnedPreviewTools={pinnedToolIds
+          .map((id) => [...PDF_TOOLS, ...IMAGE_TOOLS, ...EXTRA_TOOLS].find((t) => t.id === id))
+          .filter((t): t is StudioTool => Boolean(t))
+          .map((t) => ({ id: t.id, number: t.number, name: t.name, studio: t.studio }))}
+        recentPreviewTools={recentToolIds
+          .map((id) => [...PDF_TOOLS, ...IMAGE_TOOLS, ...EXTRA_TOOLS].find((t) => t.id === id))
+          .filter((t): t is StudioTool => Boolean(t))
+          .map((t) => ({ id: t.id, number: t.number, name: t.name, studio: t.studio }))}
+        onJumpToTool={(toolId) => {
+          const found = [...PDF_TOOLS, ...IMAGE_TOOLS, ...EXTRA_TOOLS].find((t) => t.id === toolId);
+          if (found) handleSelectTool(found);
+        }}
+        onOpenShortcuts={() => setIsShortcutsOpen(true)}
+        onOpenSignIn={() => {
+          setAuthGatePromptMessage(null);
+          setIsGuestAuthModalOpen(true);
+        }}
+        onClearWorkspace={() => {
+          setFilesByToolId({});
+          setSelectedIdsByToolId({});
+          setActiveFileIdByToolId({});
+          setResultByToolId({});
+          setZipEntriesByToolId({});
+          setImportedHistory([]);
+          setCompletedOutputs([]);
+          setAuditLogs([]);
+          setPipelineFiles([]);
+          setPipelineSummary(null);
+          setPipelineLastResult(null);
+          setBatchQueueStatusByFileId({});
+          setIsSettingsOpen(false);
+          pushToast('Cleared workspace files and history', 'info');
+        }}
+        onSignOut={handleSignOut}
+      />
+
+      {/* Anchored Mobile Spring Bottom-Sheet Parameter & Quick Run Drawer (< 768px Mobile only; Tablet >= 768px uses side-by-side Split-Pane) */}
+      <AnimatePresence>
+        {isMobileInspectorSheetOpen && (
+          <div
+            className="fixed inset-0 z-50 md:hidden flex flex-col justify-end"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Mobile Quick Parameter Sheet"
+          >
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              className="fixed inset-0 bg-slate-950/65 backdrop-blur-sm"
+              onClick={() => setIsMobileInspectorSheetOpen(false)}
+            />
+            <motion.div
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ type: 'spring', stiffness: 400, damping: 36 }}
+              data-testid="mobile-inspector-bottom-sheet"
+              className="relative z-10 max-h-[82vh] rounded-t-2xl glass-panel glass-specular border-t flex flex-col shadow-2xl overflow-hidden"
+            >
+              <div className="pt-2.5 pb-1 flex justify-center shrink-0">
+                <span className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700" />
+              </div>
+              <div className="px-4 py-2.5 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                    #{activeTool.number} {activeTool.name} — Parameters
+                  </div>
+                  <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                    Quick Native Sheet · Output .{activeTool.outputExt.toUpperCase()}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsMobileInspectorSheetOpen(false)}
+                  aria-label="Close mobile parameter sheet"
+                  className="p-1.5 glass-well rounded-full text-slate-500 hover:text-slate-900 dark:hover:text-white"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
-            </div>
-
-            <div className="flex-1 overflow-auto p-5 flex items-center justify-center bg-slate-50 dark:bg-slate-950">
-              {assetPreviewModal.imageDataUrl &&
-              assetPreviewModal.mimeType.startsWith('image/') &&
-              assetPreviewModal.mimeType !== 'image/tiff' ? (
-                <img
-                  src={assetPreviewModal.imageDataUrl}
-                  alt={assetPreviewModal.fileName}
-                  className="max-h-[65vh] w-auto object-contain rounded-lg border border-slate-200 dark:border-slate-800"
+              <div className="flex-1 overflow-y-auto p-4 space-y-3.5">
+                {activeTool.params.length === 0 ? (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Zero extra parameters needed — ready to execute on your uploaded file.
+                  </p>
+                ) : (
+                  activeTool.params.map((param) => {
+                    const val = toolParams[param.key] ?? param.defaultValue;
+                    const sheetId = `sheet-param-${activeTool.id}-${param.key}`;
+                    return (
+                      <div key={param.key} className="space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <label htmlFor={sheetId} className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                            {param.label}
+                          </label>
+                          {param.type === 'range' && (
+                            <span className="text-[11px] font-mono text-blue-600 dark:text-blue-400">
+                              {val}
+                              {param.unit || ''}
+                            </span>
+                          )}
+                        </div>
+                        {param.type === 'select' &&
+                          (param.options && param.options.length >= 2 && param.options.length <= 4 ? (
+                            <LiquidOptionPillGroup
+                              options={param.options}
+                              value={String(val)}
+                              onChange={(nextVal) => updateActiveToolParam(param.key, nextVal)}
+                              layoutId={`sheet-param-pill-${activeTool.id}-${param.key}`}
+                              accent={activeSection === 'image' ? 'indigo' : 'blue'}
+                              compact
+                            />
+                          ) : (
+                            <select
+                              id={sheetId}
+                              value={String(val)}
+                              onChange={(e) => updateActiveToolParam(param.key, e.target.value)}
+                              className="w-full glass-well rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-100"
+                            >
+                              {param.options?.map((o) => (
+                                <option key={o.value} value={o.value}>
+                                  {o.label}
+                                </option>
+                              ))}
+                            </select>
+                          ))}
+                        {param.type === 'range' && (
+                          <input
+                            id={sheetId}
+                            type="range"
+                            min={param.min ?? 0}
+                            max={param.max ?? 100}
+                            step={param.step ?? 1}
+                            value={Number(val)}
+                            onChange={(e) => updateActiveToolParam(param.key, Number(e.target.value))}
+                            className="w-full accent-blue-600"
+                          />
+                        )}
+                        {param.type === 'number' && (
+                          <input
+                            id={sheetId}
+                            type="number"
+                            min={param.min}
+                            max={param.max}
+                            step={param.step ?? 1}
+                            value={Number(val)}
+                            onChange={(e) => updateActiveToolParam(param.key, Number(e.target.value))}
+                            className="w-full glass-well rounded-xl px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100"
+                          />
+                        )}
+                        {param.type === 'text' && (
+                          <input
+                            id={sheetId}
+                            type="text"
+                            value={String(val)}
+                            placeholder={param.placeholder}
+                            onChange={(e) => updateActiveToolParam(param.key, e.target.value)}
+                            className="w-full glass-well rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-100"
+                          />
+                        )}
+                        {param.type === 'textarea' && (
+                          <textarea
+                            id={sheetId}
+                            rows={3}
+                            value={String(val)}
+                            placeholder={param.placeholder}
+                            onChange={(e) => updateActiveToolParam(param.key, e.target.value)}
+                            className="w-full glass-well rounded-xl px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100"
+                          />
+                        )}
+                        {param.type === 'color' && (
+                          <input
+                            id={sheetId}
+                            type="color"
+                            value={String(val)}
+                            onChange={(e) => updateActiveToolParam(param.key, e.target.value)}
+                            className="h-8 w-14 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent"
+                          />
+                        )}
+                        {param.type === 'boolean' && (
+                          <LiquidSwitchPill
+                            id={sheetId}
+                            checked={Boolean(val)}
+                            onChange={(nextChecked) => updateActiveToolParam(param.key, nextChecked)}
+                            label="Enabled"
+                            accent={activeSection === 'image' ? 'indigo' : 'blue'}
+                          />
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+              <div className="p-4 border-t border-slate-200/80 dark:border-slate-800">
+                <MorphActionButton
+                  onClick={() => {
+                    setIsMobileInspectorSheetOpen(false);
+                    handleRunActiveTool();
+                  }}
+                  disabled={isProcessing}
+                  isProcessing={isProcessing}
+                  progress={workerProgress}
+                  isDone={runCompletedFlash}
+                  label={`Run ${activeTool.name}`}
+                  accent={activeSection === 'image' ? 'indigo' : 'blue'}
+                  icon={activeTool.executionMode.includes('Gemini AI') ? Sparkles : Play}
                 />
-              ) : assetPreviewModal.previewText ? (
-                <pre className="w-full p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-mono whitespace-pre-wrap break-words text-slate-800 dark:text-slate-200">
-                  {assetPreviewModal.previewText}
-                </pre>
-              ) : (
-                <div className="text-center space-y-2 p-6">
-                  <Shield className="w-8 h-8 text-indigo-500 mx-auto" />
-                  <div className="text-sm font-bold font-mono text-slate-900 dark:text-slate-100">
-                    {assetPreviewModal.fileName}
-                  </div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400">
-                    Binary Archive / Container ({(assetPreviewModal.bytes.byteLength / 1024).toFixed(1)} KB). Click Download to save.
-                  </div>
-                </div>
-              )}
-            </div>
+              </div>
+            </motion.div>
           </div>
-        </div>
+        )}
+      </AnimatePresence>
+
+      {/* Part 2 Function 1: Smart Universal File Drop & Auto-Tool Detector Modal */}
+      <SmartDropDetectModal
+        isOpen={isSmartDropOpen}
+        onClose={() => setIsSmartDropOpen(false)}
+        analysis={smartDropAnalysis}
+        analyzing={smartDropAnalyzing}
+        onPickFiles={handleSmartDropPickFiles}
+        onLaunchRecommendedTool={handleLaunchRecommendedTool}
+      />
+
+      {/* Part 2 Brand-New Function A: Pre-Flight File Privacy & Spec Auditor Modal */}
+      <PreFlightAuditorModal
+        report={preFlightReport}
+        onClose={() => setPreFlightReport(null)}
+        onJumpToRemediationTool={(toolId) => {
+          const found = [...PDF_TOOLS, ...IMAGE_TOOLS].find((t) => t.id === toolId);
+          if (found) handleSelectTool(found);
+        }}
+        onExportAuditJson={(report) => {
+          if (!requireAuthForAction('export pre-flight audit reports')) return;
+          const bytes = new TextEncoder().encode(JSON.stringify(report, null, 2));
+          triggerDownloadBytes(`${report.fileName}_preflight_audit.json`, 'application/json', bytes);
+          pushToast('Exported Pre-Flight Audit JSON Report', 'success');
+        }}
+      />
+
+      {/* Section 1: Android APK Download Fallback & Release Status Modal */}
+      <ApkDownloadFallbackModal
+        isOpen={isApkFallbackOpen}
+        onClose={() => setIsApkFallbackOpen(false)}
+        resolution={apkResolution}
+        checking={apkChecking}
+        onRetryCheck={() => handleDownloadApk(true)}
+      />
+
+      {/* Section 5 Self-Initiated: Persistent Studio Scratchpad Drawer (Guest-Gated Export/Copy) */}
+      <StudioScratchpadDrawer
+        isOpen={isScratchpadOpen}
+        onClose={() => setIsScratchpadOpen(false)}
+        value={studioScratchpad}
+        onChange={setStudioScratchpad}
+        isGuest={isGuest}
+        onRequireAuth={requireAuthForAction}
+      />
+
+      {/* Guest Mode Sign-In Prompt Modal (rendered last & z-[90] so it overlays all drawers) */}
+      {isGuestAuthModalOpen && (
+        <AuthModal
+          mode="modal"
+          isDark={isDark}
+          promptMessage={authGatePromptMessage}
+          onClose={() => {
+            setIsGuestAuthModalOpen(false);
+            setAuthGatePromptMessage(null);
+          }}
+          onSuccessToast={(msg) => {
+            setIsGuestAuthModalOpen(false);
+            setAuthGatePromptMessage(null);
+            pushToast(msg, 'success');
+          }}
+        />
       )}
+
+      {/* Extended Target #10: Compact PWA Install & SW Update Floating Liquid Glass Name Pills */}
+      <AnimatePresence>
+        {swWaitingWorker ? (
+          <motion.div
+            key="sw-update-pill"
+            initial={{ opacity: 0, y: 20, scale: 0.9 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 18, scale: 0.92 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+            data-testid="sw-update-toast"
+            className="fixed bottom-20 md:bottom-5 right-3 sm:right-5 z-50 liquid-glass-pill-blue rounded-full px-3.5 py-2 shadow-2xl flex items-center gap-2.5 text-xs"
+          >
+            <RefreshCw className="w-3.5 h-3.5 shrink-0 icon-spring" />
+            <span className="font-bold whitespace-nowrap">New Update Ready</span>
+            <button
+              type="button"
+              onClick={handleApplySwUpdate}
+              className="px-2.5 py-1 rounded-full btn-accent-blue text-white text-[11px] font-semibold tactile-press whitespace-nowrap"
+            >
+              Refresh
+            </button>
+            <button
+              type="button"
+              onClick={() => setSwWaitingWorker(null)}
+              aria-label="Dismiss update notification"
+              className="p-1 rounded-full opacity-75 hover:opacity-100 transition-opacity"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </motion.div>
+        ) : (
+          pwaInstall.canPromptNativeInstall &&
+          !pwaInstall.isPwaInstalled &&
+          !dismissedInstallPill && (
+            <motion.div
+              key="pwa-install-pill"
+              initial={{ opacity: 0, y: 20, scale: 0.9 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 18, scale: 0.92 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+              data-testid="pwa-install-floating-pill"
+              className="fixed bottom-20 md:bottom-5 right-3 sm:right-5 z-40 liquid-glass-pill-emerald rounded-full px-3.5 py-2 shadow-2xl flex items-center gap-2 text-xs"
+            >
+              <Smartphone className="w-3.5 h-3.5 shrink-0 icon-spring" />
+              <button
+                type="button"
+                onClick={handleTriggerPwaInstall}
+                className="font-bold whitespace-nowrap hover:underline tactile-press"
+              >
+                Install App
+              </button>
+              <button
+                type="button"
+                onClick={() => setDismissedInstallPill(true)}
+                aria-label="Dismiss install app prompt"
+                className="p-0.5 rounded-full opacity-75 hover:opacity-100 transition-opacity"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </motion.div>
+          )
+        )}
+      </AnimatePresence>
     </div>
   );
 }

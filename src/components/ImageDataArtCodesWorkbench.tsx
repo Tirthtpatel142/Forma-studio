@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { motion } from 'motion/react';
 import QRCode from 'qrcode';
 import jsQR from 'jsqr';
 import {
@@ -21,6 +22,7 @@ import {
   ClipboardPaste,
 } from 'lucide-react';
 import { StudioTool } from '../data/toolsCatalog';
+import { AnimatedCircularIcon, LiquidOptionPillGroup, LiquidSwitchPill } from './AnimatedMotion';
 import {
   copyTextToClipboard,
   readTextFromClipboard,
@@ -66,6 +68,8 @@ interface ImageDataArtCodesWorkbenchProps {
     summary: string;
   }) => void;
   onNotify: (message: string, tone?: 'success' | 'info' | 'warning') => void;
+  isGuestMode?: boolean;
+  onRequireLogin?: (actionLabel: string) => boolean;
 }
 
 function dataUrlToUint8Array(dataUrl: string): Uint8Array {
@@ -93,7 +97,7 @@ function uint8ArrayToDataUrl(bytes: Uint8Array, mimeType = 'image/png'): string 
   return `data:${mimeType};base64,${btoa(binary)}`;
 }
 
-function downloadBlobBytes(fileName: string, mimeType: string, bytes: Uint8Array) {
+function rawDownloadBlobBytes(fileName: string, mimeType: string, bytes: Uint8Array) {
   const blob = new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], {
     type: mimeType,
   });
@@ -107,9 +111,9 @@ function downloadBlobBytes(fileName: string, mimeType: string, bytes: Uint8Array
   setTimeout(() => URL.revokeObjectURL(url), 2500);
 }
 
-function downloadTextFile(fileName: string, content: string, mimeType = 'text/plain;charset=utf-8') {
+function rawDownloadTextFile(fileName: string, content: string, mimeType = 'text/plain;charset=utf-8') {
   const bytes = new TextEncoder().encode(content);
-  downloadBlobBytes(fileName, mimeType, bytes);
+  rawDownloadBlobBytes(fileName, mimeType, bytes);
 }
 
 export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProps> = ({
@@ -121,7 +125,22 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
   onOpenMobileDrawer,
   onRecordCompletedOutput,
   onNotify,
+  isGuestMode = false,
+  onRequireLogin,
 }) => {
+  const downloadBlobBytes = (fileName: string, mimeType: string, bytes: Uint8Array) => {
+    if (isGuestMode && onRequireLogin && !onRequireLogin('download files')) return;
+    rawDownloadBlobBytes(fileName, mimeType, bytes);
+  };
+
+  const downloadTextFile = (
+    fileName: string,
+    content: string,
+    mimeType = 'text/plain;charset=utf-8'
+  ) => {
+    if (isGuestMode && onRequireLogin && !onRequireLogin('download files')) return;
+    rawDownloadTextFile(fileName, content, mimeType);
+  };
   const fileInputRef = useRef<HTMLInputElement>(null);
   const txtInputRef = useRef<HTMLInputElement>(null);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -604,6 +623,7 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
 
   const handleCopyText = async (text: string, label: string) => {
     if (!text) return;
+    if (isGuestMode && onRequireLogin && !onRequireLogin('copy outputs')) return;
     const ok = await copyTextToClipboard(text);
     if (ok) {
       onNotify(`Copied ${label} to clipboard`, 'success');
@@ -638,39 +658,45 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
           await onUploadFile(dropped);
         }
       }}
-      className={`p-4 rounded-xl border transition-colors ${
+      className={`relative p-3.5 sm:p-4 glass-card rounded-2xl transition-all overflow-hidden upload-dropzone-reactive ${
         isDragOver
-          ? 'border-indigo-500 bg-indigo-50/40 dark:bg-indigo-950/30 ring-2 ring-indigo-500/30'
-          : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60'
+          ? 'border-indigo-500 upload-dropzone-wave upload-dropzone-drag ring-2 ring-indigo-500/30 scale-[1.01]'
+          : ''
       }`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
-            {activeFile ? activeFile.name : customPrompt || 'Single-Image Dropzone (PNG, JPG, WebP, GIF, BMP, SVG)'}
-          </div>
-          <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
-            {activeFile
-              ? `${(activeFile.sizeBytes / 1024).toFixed(2)} KB (${activeFile.sizeBytes.toLocaleString()} bytes) · ${
-                  activeFile.dimensions || 'Raster Image'
-                }`
-              : 'Drag & drop an image here or click Upload Image · Strictly isolated to this tool'}
+      {isDragOver && <span aria-hidden="true" className="drop-confirm-ripple pointer-events-none" />}
+      <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0 flex-1">
+          <span className="w-8 h-8 rounded-xl liquid-glass-pill-indigo flex items-center justify-center shrink-0">
+            <Upload className="w-4 h-4 icon-upload-bounce" />
+          </span>
+          <div className="min-w-0">
+            <div className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+              {activeFile ? activeFile.name : customPrompt || 'Single-Image Dropzone (PNG, JPG, WebP, GIF, BMP, SVG)'}
+            </div>
+            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+              {activeFile
+                ? `${(activeFile.sizeBytes / 1024).toFixed(2)} KB (${activeFile.sizeBytes.toLocaleString()} bytes) · ${
+                    activeFile.dimensions || 'Raster Image'
+                  }`
+                : 'Drag & drop an image here or click Upload Image'}
+            </div>
           </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg flex items-center gap-1.5"
+            className="px-3.5 py-1.5 text-xs font-semibold text-white btn-accent-indigo rounded-xl flex items-center gap-1.5 group"
           >
-            <Upload className="w-3.5 h-3.5" />
+            <Upload className="w-3.5 h-3.5 icon-spring" />
             <span>{activeFile ? 'Replace Image' : 'Upload Image'}</span>
           </button>
           {activeFile && (
             <button
               type="button"
               onClick={onClearFile}
-              className="px-2.5 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg flex items-center gap-1"
+              className="px-2.5 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl flex items-center gap-1"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Clear</span>
@@ -716,50 +742,69 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
         className="hidden"
       />
 
-      {/* Mobile Tool Header Switcher Bar (< 1024px) */}
-      <div className="lg:hidden px-4 py-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="text-[11px] font-mono text-indigo-600 dark:text-indigo-400 truncate">
-            IMAGE #{String(activeTool.number).padStart(2, '0')} · {activeTool.categoryName}
-          </div>
-          <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
-            {activeTool.name}
+      {/* Mobile Tool Command Card (< 768px) */}
+      <div className="md:hidden mx-3 mt-3 p-3 glass-panel border rounded-2xl space-y-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="w-7.5 h-7.5 rounded-full bg-indigo-500/12 border border-indigo-500/25 text-indigo-600 dark:text-indigo-400 font-mono text-xs font-bold flex items-center justify-center shrink-0">
+            #{String(activeTool.number).padStart(2, '0')}
+          </span>
+          <div className="min-w-0">
+            <div className="text-[10px] font-mono text-indigo-600 dark:text-indigo-400 uppercase tracking-wider truncate">
+              {activeTool.categoryName}
+            </div>
+            <div className="text-sm font-bold text-slate-900 dark:text-white truncate font-display">
+              {activeTool.name}
+            </div>
           </div>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={onOpenDirectory}
-            className="px-2.5 py-1.5 text-xs font-medium bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700"
-          >
-            All Tools
-          </button>
-          <button
-            type="button"
-            onClick={onOpenMobileDrawer}
-            className="px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 rounded-lg flex items-center gap-1"
-          >
-            <Menu className="w-3.5 h-3.5" />
-            <span>Tools</span>
-          </button>
+        <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800/80">
+          <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+            100% Client-Side Engine
+          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenDirectory}
+              className="px-2.5 py-1 text-xs font-medium glass-well rounded-xl hover:bg-white dark:hover:bg-slate-800 transition-colors"
+            >
+              Catalog
+            </button>
+            <button
+              type="button"
+              onClick={onOpenMobileDrawer}
+              className="px-3 py-1 text-xs font-semibold text-white btn-accent-indigo rounded-xl flex items-center gap-1.5 group"
+            >
+              <Menu className="w-3.5 h-3.5 icon-spring" />
+              <span>Tools</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      <div className="p-4 sm:p-6 space-y-5 max-w-7xl w-full mx-auto">
-        {/* Desktop Header */}
-        <div className="hidden lg:flex items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
-          <div>
-            <div className="text-xs font-mono text-indigo-600 dark:text-indigo-400">
-              IMAGE STUDIO · TOOL #{String(activeTool.number).padStart(2, '0')} · {activeTool.categoryName.toUpperCase()}
+      <motion.div
+        key={activeTool.id}
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.2 }}
+        className="p-3 sm:p-4 lg:p-5 space-y-4 max-w-7xl w-full mx-auto"
+      >
+        {/* Tablet & Desktop Header */}
+        <div className="hidden md:flex items-center justify-between gap-3 glass-card glass-specular rounded-2xl p-3.5 sm:p-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <AnimatedCircularIcon icon={Binary} tone="indigo" size="md" />
+            <div className="min-w-0">
+              <div className="text-[11px] font-mono text-indigo-600 dark:text-indigo-400 truncate">
+                IMAGE STUDIO · TOOL #{String(activeTool.number).padStart(2, '0')} · {activeTool.categoryName.toUpperCase()}
+              </div>
+              <h1 className="text-base lg:text-lg font-bold text-slate-900 dark:text-white mt-0.5 font-display truncate">
+                {activeTool.number}. {activeTool.name}
+              </h1>
+              <p className="text-xs text-slate-600 dark:text-slate-400 truncate">{activeTool.shortDesc}</p>
             </div>
-            <h1 className="text-xl font-bold text-slate-900 dark:text-white mt-0.5">
-              {activeTool.number}. {activeTool.name}
-            </h1>
-            <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">{activeTool.shortDesc}</p>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="px-2.5 py-1 text-[11px] font-mono rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-              100% Client-Side · Zero Server Upload
+          <div className="hidden lg:flex items-center gap-2 shrink-0">
+            <span className="px-2.5 py-1 text-[11px] font-mono rounded-full bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-400/25">
+              100% Client-Side
             </span>
           </div>
         </div>
@@ -770,30 +815,18 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
         {activeTool.id === 'img-56-binary-hex' && (
           <div className="space-y-4">
             {/* Mode Tabs */}
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setT56Mode('image-to-code')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                    t56Mode === 'image-to-code'
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                  }`}
-                >
-                  Image → Code (Binary / Hex)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setT56Mode('code-to-image')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                    t56Mode === 'code-to-image'
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                  }`}
-                >
-                  Code → Image (Works Without Upload)
-                </button>
+            <div className="flex flex-wrap items-center justify-between gap-3 glass-card p-3 rounded-2xl">
+              <div className="min-w-0">
+                <LiquidOptionPillGroup
+                  accent="indigo"
+                  layoutId="t56-mode-pill"
+                  value={t56Mode}
+                  onChange={(val) => setT56Mode(val as 'image-to-code' | 'code-to-image')}
+                  options={[
+                    { value: 'image-to-code', label: 'Image → Code (Binary / Hex)' },
+                    { value: 'code-to-image', label: 'Code → Image (Works Without Upload)' },
+                  ]}
+                />
               </div>
               {t56Mode === 'image-to-code' && t56ImageToCodeOutput && (
                 <button
@@ -804,9 +837,9 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
                     setT56Mode('code-to-image');
                     onNotify('Sent encoded stream to Code → Image tab', 'info');
                   }}
-                  className="px-3 py-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 rounded-lg flex items-center gap-1.5"
+                  className="px-3 py-1.5 text-xs font-semibold liquid-glass-pill-indigo rounded-xl flex items-center gap-1.5 group tactile-press"
                 >
-                  <ArrowRightLeft className="w-3.5 h-3.5" />
+                  <ArrowRightLeft className="w-3.5 h-3.5 icon-spring" />
                   <span>Test in Code → Image</span>
                 </button>
               )}
@@ -815,7 +848,7 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
             {t56Mode === 'image-to-code' ? (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                 {/* Left Column: Image Dropzone & Encoding Settings */}
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-4">
+                <div className="glass-card rounded-2xl p-4 space-y-4">
                   <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                     <Binary className="w-3.5 h-3.5 text-indigo-500" />
                     <span>1. Source Image &amp; Byte Stream Settings</span>
@@ -828,44 +861,34 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
                       <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
                         Encoding Format
                       </label>
-                      <div className="grid grid-cols-2 gap-1.5">
-                        {(['binary', 'hex'] as BinaryHexFormat[]).map((fmt) => (
-                          <button
-                            key={fmt}
-                            type="button"
-                            onClick={() => setT56Format(fmt)}
-                            className={`py-1.5 px-2.5 rounded-lg text-xs font-semibold border ${
-                              t56Format === fmt
-                                ? 'bg-indigo-600 text-white border-indigo-600'
-                                : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
-                            }`}
-                          >
-                            {fmt === 'binary' ? 'Binary (0/1)' : 'Hexadecimal'}
-                          </button>
-                        ))}
-                      </div>
+                      <LiquidOptionPillGroup
+                        compact
+                        accent="indigo"
+                        layoutId="t56-format-pill"
+                        value={t56Format}
+                        onChange={(val) => setT56Format(val as BinaryHexFormat)}
+                        options={[
+                          { value: 'binary', label: 'Binary (0/1)' },
+                          { value: 'hex', label: 'Hexadecimal' },
+                        ]}
+                      />
                     </div>
 
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
                         Byte Delimiter
                       </label>
-                      <div className="grid grid-cols-2 gap-1.5">
-                        {(['space', 'none'] as BinaryHexDelimiter[]).map((del) => (
-                          <button
-                            key={del}
-                            type="button"
-                            onClick={() => setT56Delimiter(del)}
-                            className={`py-1.5 px-2.5 rounded-lg text-xs font-semibold border ${
-                              t56Delimiter === del
-                                ? 'bg-indigo-600 text-white border-indigo-600'
-                                : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
-                            }`}
-                          >
-                            {del === 'space' ? 'Space Separated' : 'None (Compact)'}
-                          </button>
-                        ))}
-                      </div>
+                      <LiquidOptionPillGroup
+                        compact
+                        accent="indigo"
+                        layoutId="t56-delimiter-pill"
+                        value={t56Delimiter}
+                        onChange={(val) => setT56Delimiter(val as BinaryHexDelimiter)}
+                        options={[
+                          { value: 'space', label: 'Space Separated' },
+                          { value: 'none', label: 'None' },
+                        ]}
+                      />
                     </div>
                   </div>
 
@@ -891,7 +914,7 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
                 </div>
 
                 {/* Right Column: Safe Preview & Copy/Download */}
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col justify-between space-y-3">
+                <div className="glass-card rounded-2xl p-4 flex flex-col justify-between space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       2. {t56Format === 'binary' ? 'Binary (8-Bit 0/1)' : 'Hexadecimal'} Stream Output
@@ -964,7 +987,7 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
             ) : (
               /* Code -> Image Mode (Works without uploading an image first) */
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">
+                <div className="glass-card rounded-2xl p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       1. Paste Binary (0/1) or Hex Stream
@@ -1008,22 +1031,22 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[11px] font-semibold text-slate-500">Input Format:</span>
-                    {(['auto', 'binary', 'hex'] as const).map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => setT56DecodeMode(m)}
-                        className={`px-2.5 py-1 rounded text-xs font-semibold ${
-                          t56DecodeMode === m
-                            ? 'bg-indigo-600 text-white'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                        }`}
-                      >
-                        {m === 'auto' ? 'Auto-Detect' : m === 'binary' ? 'Binary (0/1)' : 'Hexadecimal'}
-                      </button>
-                    ))}
+                    <div className="flex-1 min-w-[210px]">
+                      <LiquidOptionPillGroup
+                        compact
+                        accent="indigo"
+                        layoutId="t56-decode-format-pill"
+                        value={t56DecodeMode}
+                        onChange={(val) => setT56DecodeMode(val as any)}
+                        options={[
+                          { value: 'auto', label: 'Auto-Detect' },
+                          { value: 'binary', label: 'Binary (0/1)' },
+                          { value: 'hex', label: 'Hexadecimal' },
+                        ]}
+                      />
+                    </div>
                   </div>
 
                   <textarea
@@ -1035,7 +1058,7 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
                   />
                 </div>
 
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col justify-between space-y-3">
+                <div className="glass-card rounded-2xl p-4 flex flex-col justify-between space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       2. Reconstructed Image Preview
@@ -1106,30 +1129,18 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
            ===================================================================== */}
         {activeTool.id === 'img-57-base64-datauri' && (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setT57Mode('image-to-base64')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                    t57Mode === 'image-to-base64'
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                  }`}
-                >
-                  Image → Base64
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setT57Mode('base64-to-image')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                    t57Mode === 'base64-to-image'
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                  }`}
-                >
-                  Base64 → Image (Works Without Upload)
-                </button>
+            <div className="flex flex-wrap items-center justify-between gap-3 glass-card p-3 rounded-2xl">
+              <div className="min-w-0">
+                <LiquidOptionPillGroup
+                  accent="indigo"
+                  layoutId="t57-mode-pill"
+                  value={t57Mode}
+                  onChange={(val) => setT57Mode(val as 'image-to-base64' | 'base64-to-image')}
+                  options={[
+                    { value: 'image-to-base64', label: 'Image → Base64' },
+                    { value: 'base64-to-image', label: 'Base64 → Image (Works Without Upload)' },
+                  ]}
+                />
               </div>
               {t57Mode === 'image-to-base64' && t57ImageToBase64Output && (
                 <button
@@ -1139,9 +1150,9 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
                     setT57Mode('base64-to-image');
                     onNotify('Loaded Base64 snippet into Base64 → Image decoder', 'info');
                   }}
-                  className="px-3 py-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 rounded-lg flex items-center gap-1.5"
+                  className="px-3 py-1.5 text-xs font-semibold liquid-glass-pill-indigo rounded-xl flex items-center gap-1.5 tactile-press"
                 >
-                  <ArrowRightLeft className="w-3.5 h-3.5" />
+                  <ArrowRightLeft className="w-3.5 h-3.5 icon-spring" />
                   <span>Send to Base64 → Image</span>
                 </button>
               )}
@@ -1149,7 +1160,7 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
 
             {t57Mode === 'image-to-base64' ? (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-4">
+                <div className="glass-card rounded-2xl p-4 space-y-4">
                   <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                     <FileCode className="w-3.5 h-3.5 text-indigo-500" />
                     <span>1. Upload Image &amp; Choose Embed Format</span>
@@ -1161,27 +1172,19 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
                     <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
                       Output Snippet Format
                     </label>
-                    <div className="grid grid-cols-2 gap-2">
-                      {[
-                        { id: 'data-uri', label: 'Full Data URI' },
-                        { id: 'raw-base64', label: 'Raw Base64' },
-                        { id: 'html-img', label: 'HTML <img> Tag' },
-                        { id: 'css-bg', label: 'CSS background-image' },
-                      ].map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => setT57Wrapper(item.id as Base64WrapperFormat)}
-                          className={`py-2 px-3 rounded-lg text-xs font-semibold border text-left ${
-                            t57Wrapper === item.id
-                              ? 'bg-indigo-600 text-white border-indigo-600'
-                              : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
-                          }`}
-                        >
-                          {item.label}
-                        </button>
-                      ))}
-                    </div>
+                    <LiquidOptionPillGroup
+                      compact
+                      accent="indigo"
+                      layoutId="t57-wrapper-pill"
+                      value={t57Wrapper}
+                      onChange={(val) => setT57Wrapper(val as Base64WrapperFormat)}
+                      options={[
+                        { value: 'data-uri', label: 'Full Data URI' },
+                        { value: 'raw-base64', label: 'Raw Base64' },
+                        { value: 'html-img', label: 'HTML <img> Tag' },
+                        { value: 'css-bg', label: 'CSS background' },
+                      ]}
+                    />
                   </div>
 
                   {t57ImageToBase64Output && (
@@ -1201,7 +1204,7 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
                   )}
                 </div>
 
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col justify-between space-y-3">
+                <div className="glass-card rounded-2xl p-4 flex flex-col justify-between space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       2. Generated Base64 / Data URI Output
@@ -1262,7 +1265,7 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
             ) : (
               /* Base64 -> Image Mode */
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">
+                <div className="glass-card rounded-2xl p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       1. Paste Base64 or Data URI
@@ -1308,26 +1311,18 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
                     <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
                       Convert Output Format
                     </label>
-                    <div className="grid grid-cols-3 gap-2">
-                      {[
-                        { mime: 'image/png', label: 'PNG (Lossless)' },
-                        { mime: 'image/jpeg', label: 'JPG (92%)' },
-                        { mime: 'image/webp', label: 'WebP' },
-                      ].map((fmt) => (
-                        <button
-                          key={fmt.mime}
-                          type="button"
-                          onClick={() => setT57OutputFormat(fmt.mime as any)}
-                          className={`py-1.5 px-2.5 rounded-lg text-xs font-semibold border ${
-                            t57OutputFormat === fmt.mime
-                              ? 'bg-indigo-600 text-white border-indigo-600'
-                              : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
-                          }`}
-                        >
-                          {fmt.label}
-                        </button>
-                      ))}
-                    </div>
+                    <LiquidOptionPillGroup
+                      compact
+                      accent="indigo"
+                      layoutId="t57-out-format-pill"
+                      value={t57OutputFormat}
+                      onChange={(val) => setT57OutputFormat(val as any)}
+                      options={[
+                        { value: 'image/png', label: 'PNG (Lossless)' },
+                        { value: 'image/jpeg', label: 'JPG (92%)' },
+                        { value: 'image/webp', label: 'WebP' },
+                      ]}
+                    />
                   </div>
 
                   <textarea
@@ -1339,7 +1334,7 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
                   />
                 </div>
 
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col justify-between space-y-3">
+                <div className="glass-card rounded-2xl p-4 flex flex-col justify-between space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       2. Live Decoded Image Preview
@@ -1415,7 +1410,7 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
         {activeTool.id === 'img-58-ascii-matrix-art' && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             {/* Left Column: Controls & Dropzone */}
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-4">
+            <div className="glass-card rounded-2xl p-4 space-y-4">
               <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                 <Terminal className="w-3.5 h-3.5 text-indigo-500" />
                 <span>1. Source Image &amp; ASCII / Matrix Style Controls</span>
@@ -1427,27 +1422,19 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
                 <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
                   Character Style Preset
                 </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {[
-                    { id: 'classic', label: 'Classic ASCII (@%#*+=-:.)' },
-                    { id: 'detailed', label: 'Detailed 70-Char Ramp' },
-                    { id: 'matrix-binary', label: 'Matrix Binary 0/1 (Green)' },
-                    { id: 'block-shade', label: 'Block Shade (█▓▒░)' },
-                  ].map((st) => (
-                    <button
-                      key={st.id}
-                      type="button"
-                      onClick={() => setT58Style(st.id as AsciiArtStylePreset)}
-                      className={`py-2 px-3 rounded-lg text-xs font-semibold border text-left ${
-                        t58Style === st.id
-                          ? 'bg-indigo-600 text-white border-indigo-600'
-                          : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
-                      }`}
-                    >
-                      {st.label}
-                    </button>
-                  ))}
-                </div>
+                <LiquidOptionPillGroup
+                  compact
+                  accent="indigo"
+                  layoutId="t58-style-pill"
+                  value={t58Style}
+                  onChange={(val) => setT58Style(val as AsciiArtStylePreset)}
+                  options={[
+                    { value: 'classic', label: 'Classic ASCII' },
+                    { value: 'detailed', label: 'Detailed Ramp' },
+                    { value: 'matrix-binary', label: 'Matrix 0/1' },
+                    { value: 'block-shade', label: 'Block Shade' },
+                  ]}
+                />
               </div>
 
               <div>
@@ -1475,39 +1462,32 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setT58Invert((v) => !v)}
-                  className={`py-2 px-3 rounded-lg text-xs font-semibold border flex items-center justify-between ${
-                    t58Invert
-                      ? 'bg-indigo-600 text-white border-indigo-600'
-                      : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
-                  }`}
-                >
-                  <span>Invert Brightness</span>
-                  <span className="font-mono text-[10px]">{t58Invert ? 'ON' : 'OFF'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    setT58ColorMode((m) => (m === 'monochrome' ? 'color' : 'monochrome'))
-                  }
-                  className={`py-2 px-3 rounded-lg text-xs font-semibold border flex items-center justify-between ${
-                    t58ColorMode === 'color'
-                      ? 'bg-indigo-600 text-white border-indigo-600'
-                      : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
-                  }`}
-                >
-                  <span>Color Mode</span>
-                  <span className="font-mono text-[10px] uppercase">{t58ColorMode}</span>
-                </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div className="px-3 py-2 glass-well rounded-xl">
+                  <LiquidSwitchPill
+                    id="t58-invert-switch"
+                    label="Invert Brightness"
+                    checked={t58Invert}
+                    onChange={setT58Invert}
+                    accent="indigo"
+                  />
+                </div>
+                <LiquidOptionPillGroup
+                  compact
+                  accent="indigo"
+                  layoutId="t58-color-mode-pill"
+                  value={t58ColorMode}
+                  onChange={(val) => setT58ColorMode(val as 'monochrome' | 'color')}
+                  options={[
+                    { value: 'monochrome', label: 'Monochrome' },
+                    { value: 'color', label: 'Full Color' },
+                  ]}
+                />
               </div>
             </div>
 
             {/* Right Column: Live ASCII / Matrix Preview & Export */}
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col justify-between space-y-3">
+            <div className="glass-card rounded-2xl p-4 flex flex-col justify-between space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   2. Live ASCII / Matrix Art Output
@@ -1616,38 +1596,24 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
            ===================================================================== */}
         {activeTool.id === 'img-59-lsb-steganography' && (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setT59Mode('hide')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
-                    t59Mode === 'hide'
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                  }`}
-                >
-                  <Lock className="w-3.5 h-3.5" />
-                  <span>Hide Message (Encode Stego PNG)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setT59Mode('reveal')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
-                    t59Mode === 'reveal'
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                  }`}
-                >
-                  <Unlock className="w-3.5 h-3.5" />
-                  <span>Reveal Message (Extract from Stego PNG)</span>
-                </button>
+            <div className="flex flex-wrap items-center justify-between gap-3 glass-card p-3 rounded-2xl">
+              <div className="min-w-0 w-full sm:w-auto">
+                <LiquidOptionPillGroup
+                  accent="indigo"
+                  layoutId="t59-mode-pill"
+                  value={t59Mode}
+                  onChange={(val) => setT59Mode(val as 'hide' | 'reveal')}
+                  options={[
+                    { value: 'hide', label: 'Hide Message (Encode Stego PNG)' },
+                    { value: 'reveal', label: 'Reveal Message (Extract from Stego PNG)' },
+                  ]}
+                />
               </div>
             </div>
 
             {t59Mode === 'hide' ? (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-4">
+                <div className="glass-card rounded-2xl p-4 space-y-4">
                   <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                     <Lock className="w-3.5 h-3.5 text-indigo-500" />
                     <span>1. Carrier Image &amp; Secret Message Payload</span>
@@ -1748,7 +1714,7 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
                   </button>
                 </div>
 
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col justify-between space-y-3">
+                <div className="glass-card rounded-2xl p-4 flex flex-col justify-between space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       2. Encoded Stego PNG Output
@@ -1834,7 +1800,7 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
             ) : (
               /* Reveal Message Mode */
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-4">
+                <div className="glass-card rounded-2xl p-4 space-y-4">
                   <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                     <Unlock className="w-3.5 h-3.5 text-indigo-500" />
                     <span>1. Upload Stego PNG &amp; Passphrase</span>
@@ -1877,7 +1843,7 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
                   </button>
                 </div>
 
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col justify-between space-y-3">
+                <div className="glass-card rounded-2xl p-4 flex flex-col justify-between space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       2. Extracted Secret Message
@@ -1928,59 +1894,45 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
            ===================================================================== */}
         {activeTool.id === 'img-60-qr-barcode-studio' && (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setT60Mode('generate')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
-                    t60Mode === 'generate'
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                  }`}
-                >
-                  <QrCode className="w-3.5 h-3.5" />
-                  <span>Generate QR / Barcode (Works Without Upload)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setT60Mode('scan')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
-                    t60Mode === 'scan'
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                  }`}
-                >
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>Scan / Read from Image</span>
-                </button>
+            <div className="flex flex-wrap items-center justify-between gap-3 glass-card p-3 rounded-2xl">
+              <div className="min-w-0 w-full sm:w-auto">
+                <LiquidOptionPillGroup
+                  accent="indigo"
+                  layoutId="t60-mode-pill"
+                  value={t60Mode}
+                  onChange={(val) => setT60Mode(val as 'generate' | 'scan')}
+                  options={[
+                    { value: 'generate', label: 'Generate QR / Barcode (Works Without Upload)' },
+                    { value: 'scan', label: 'Scan / Read from Image' },
+                  ]}
+                />
               </div>
             </div>
 
             {t60Mode === 'generate' ? (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-4">
+                <div className="glass-card rounded-2xl p-4 space-y-4">
                   <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center justify-between">
                     <span>1. Payload &amp; Code Styling</span>
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
                         onClick={() => setT60InputText('https://forma.studio')}
-                        className="px-2 py-0.5 text-[10px] font-mono bg-slate-100 dark:bg-slate-800 rounded"
+                        className="px-2 py-0.5 text-[10px] font-mono glass-well hover:border-indigo-500 rounded-full transition-colors"
                       >
                         URL
                       </button>
                       <button
                         type="button"
                         onClick={() => setT60InputText('WIFI:S:FormaStudio5G;T:WPA;P:Precision2026;;')}
-                        className="px-2 py-0.5 text-[10px] font-mono bg-slate-100 dark:bg-slate-800 rounded"
+                        className="px-2 py-0.5 text-[10px] font-mono glass-well hover:border-indigo-500 rounded-full transition-colors"
                       >
                         Wi-Fi
                       </button>
                       <button
                         type="button"
                         onClick={() => setT60InputText('FORMA-INV-2026-089')}
-                        className="px-2 py-0.5 text-[10px] font-mono bg-slate-100 dark:bg-slate-800 rounded"
+                        className="px-2 py-0.5 text-[10px] font-mono glass-well hover:border-indigo-500 rounded-full transition-colors"
                       >
                         SKU
                       </button>
@@ -1991,30 +1943,17 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
                     <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
                       Code Type
                     </label>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setT60CodeType('qr')}
-                        className={`py-2 px-3 rounded-lg text-xs font-semibold border ${
-                          t60CodeType === 'qr'
-                            ? 'bg-indigo-600 text-white border-indigo-600'
-                            : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
-                        }`}
-                      >
-                        QR Code (ISO/IEC 18004)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setT60CodeType('code128')}
-                        className={`py-2 px-3 rounded-lg text-xs font-semibold border ${
-                          t60CodeType === 'code128'
-                            ? 'bg-indigo-600 text-white border-indigo-600'
-                            : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
-                        }`}
-                      >
-                        Code128 Barcode (ASCII)
-                      </button>
-                    </div>
+                    <LiquidOptionPillGroup
+                      compact
+                      accent="indigo"
+                      layoutId="t60-code-type-pill"
+                      value={t60CodeType}
+                      onChange={(val) => setT60CodeType(val as 'qr' | 'code128')}
+                      options={[
+                        { value: 'qr', label: 'QR Code (ISO/IEC 18004)' },
+                        { value: 'code128', label: 'Code128 Barcode (ASCII)' },
+                      ]}
+                    />
                   </div>
 
                   <div>
@@ -2023,7 +1962,7 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
                       <button
                         type="button"
                         onClick={() => handlePasteText(setT60InputText, 'QR / Barcode payload')}
-                        className="px-2 py-0.5 text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white rounded flex items-center gap-1"
+                        className="px-2 py-0.5 text-[10px] font-semibold glass-well hover:border-indigo-500 rounded-lg flex items-center gap-1"
                       >
                         <ClipboardPaste className="w-3 h-3" />
                         <span>Paste</span>
@@ -2034,7 +1973,7 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
                       onChange={(e) => setT60InputText(e.target.value)}
                       rows={3}
                       placeholder="Enter URL, text, SKU, or Wi-Fi string..."
-                      className="w-full font-mono text-xs bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-xl p-3 focus:outline-none focus:border-indigo-500"
+                      className="w-full font-mono text-xs glass-well text-slate-900 dark:text-slate-100 rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
                     />
                   </div>
 
@@ -2062,22 +2001,19 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
                         <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
                           Error Correction (ECC)
                         </label>
-                        <div className="grid grid-cols-4 gap-1">
-                          {(['L', 'M', 'Q', 'H'] as const).map((lvl) => (
-                            <button
-                              key={lvl}
-                              type="button"
-                              onClick={() => setT60Ecc(lvl)}
-                              className={`py-1 rounded text-xs font-mono font-bold border ${
-                                t60Ecc === lvl
-                                  ? 'bg-indigo-600 text-white border-indigo-600'
-                                  : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
-                              }`}
-                            >
-                              {lvl}
-                            </button>
-                          ))}
-                        </div>
+                        <LiquidOptionPillGroup
+                          compact
+                          accent="indigo"
+                          layoutId="t60-ecc-pill"
+                          value={t60Ecc}
+                          onChange={(val) => setT60Ecc(val as 'L' | 'M' | 'Q' | 'H')}
+                          options={[
+                            { value: 'L', label: 'L' },
+                            { value: 'M', label: 'M' },
+                            { value: 'Q', label: 'Q' },
+                            { value: 'H', label: 'H' },
+                          ]}
+                        />
                       </div>
                     )}
                   </div>
@@ -2124,7 +2060,7 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
                   </div>
                 </div>
 
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col justify-between space-y-3">
+                <div className="glass-card rounded-2xl p-4 flex flex-col justify-between space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       2. Live {t60CodeType === 'qr' ? 'QR Code' : 'Code128 Barcode'} Preview
@@ -2209,7 +2145,7 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
             ) : (
               /* Scan / Read from Image Mode */
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-4">
+                <div className="glass-card rounded-2xl p-4 space-y-4">
                   <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     1. Upload Image Containing QR Code or Barcode
                   </div>
@@ -2227,7 +2163,7 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
                   )}
                 </div>
 
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col justify-between space-y-3">
+                <div className="glass-card rounded-2xl p-4 flex flex-col justify-between space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       2. Decoded QR / Barcode Payload
@@ -2247,6 +2183,15 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
                             href={t60ScannedResult.text.trim()}
                             target="_blank"
                             rel="noopener noreferrer"
+                            onClick={(e) => {
+                              if (
+                                isGuestMode &&
+                                onRequireLogin &&
+                                !onRequireLogin('open decoded QR links')
+                              ) {
+                                e.preventDefault();
+                              }
+                            }}
                             className="px-2.5 py-1 text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg flex items-center gap-1"
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
@@ -2278,14 +2223,16 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
                       </div>
                     )
                   ) : (
-                    <div className="h-64 rounded-xl border border-dashed border-slate-300 dark:border-slate-800 flex flex-col items-center justify-center p-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                      <QrCode className="w-8 h-8 text-slate-400 mb-2" />
-                      <p className="font-semibold text-slate-700 dark:text-slate-300">
-                        Upload an Image to Auto-Decode QR or Barcode
-                      </p>
-                      <p className="mt-1 max-w-xs">
-                        Automatically scans uploaded PNG, JPG, WebP, or SVG images for QR codes and barcodes 100% locally in your browser.
-                      </p>
+                    <div className="h-64 rounded-2xl bg-studio-dots border border-slate-200/70 dark:border-slate-800/80 flex flex-col items-center justify-center p-6 text-center text-xs text-slate-500 dark:text-slate-400 space-y-3">
+                      <AnimatedCircularIcon icon={QrCode} tone="indigo" size="md" pulse />
+                      <div>
+                        <p className="font-semibold text-slate-700 dark:text-slate-300">
+                          Upload an Image to Auto-Decode QR or Barcode
+                        </p>
+                        <p className="mt-1 max-w-xs">
+                          Automatically scans uploaded PNG, JPG, WebP, or SVG images for QR codes and barcodes 100% locally in your browser.
+                        </p>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -2293,7 +2240,7 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
             )}
           </div>
         )}
-      </div>
+      </motion.div>
     </div>
   );
 };

@@ -6,3 +6,11 @@ coverage/
 *.log
 .env*
 !.env.example
+android-twa/app/
+android-twa/.gradle/
+android-twa/build/
+android-twa/*.apk
+apk-dist/
+*.keystore
+*.jks
+

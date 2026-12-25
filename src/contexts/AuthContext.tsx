@@ -6,11 +6,13 @@ import {
   sendPasswordResetEmail,
   signInWithPopup,
   signInWithRedirect,
+  getRedirectResult,
   signOut as firebaseSignOut,
   updateProfile,
   User as FirebaseUser,
 } from 'firebase/auth';
 import { auth, googleProvider, isFirebaseConfigured, firebaseProjectId } from '../lib/firebase';
+import { broadcastAuthStateSync, subscribeAuthStateSync } from '../utils/platformRuntime';
 
 export interface StudioAuthUser {
   uid: string;
@@ -31,13 +33,17 @@ interface StoredAccountRecord {
 
 interface AuthContextValue {
   user: StudioAuthUser | null;
+  isGuest: boolean;
   loading: boolean;
   isFirebaseConfigured: boolean;
   firebaseProjectId: string;
+  enterGuestMode: () => void;
+  exitGuestMode: () => void;
   signUpWithEmail: (email: string, password: string, displayName: string) => Promise<StudioAuthUser>;
   signInWithEmail: (email: string, password: string) => Promise<StudioAuthUser>;
   signInWithGoogle: () => Promise<StudioAuthUser | void>;
   resetPassword: (email: string) => Promise<string>;
+  refreshAuthSession: () => Promise<StudioAuthUser | null>;
   logout: () => Promise<void>;
 }
 
@@ -112,6 +118,7 @@ function saveFallbackSession(sessionUser: StudioAuthUser | null): void {
   } catch {
     // ignore
   }
+  broadcastAuthStateSync(sessionUser ? sessionUser.uid : null);
 }
 
 function mapFirebaseUser(fbUser: FirebaseUser): StudioAuthUser {
@@ -162,13 +169,56 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<StudioAuthUser | null>(() => loadFallbackSession());
+  const [isGuest, setIsGuest] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(Boolean(auth));
 
+  const syncSessionNow = async (): Promise<StudioAuthUser | null> => {
+    if (auth) {
+      try {
+        await (auth as unknown as { authStateReady?: () => Promise<void> })?.authStateReady?.();
+      } catch {
+        // ignore if unsupported
+      }
+      if (auth.currentUser) {
+        const mapped = mapFirebaseUser(auth.currentUser);
+        saveFallbackSession(mapped);
+        setUser(mapped);
+        setIsGuest(false);
+        return mapped;
+      }
+    }
+    const fallback = loadFallbackSession();
+    if (fallback) {
+      setUser(fallback);
+      setIsGuest(false);
+      return fallback;
+    }
+    setUser(null);
+    return null;
+  };
+
   useEffect(() => {
+    const unsubSync = subscribeAuthStateSync(() => {
+      void syncSessionNow();
+    });
+
     if (!auth) {
       setLoading(false);
-      return;
+      return () => unsubSync();
     }
+
+    getRedirectResult(auth)
+      .then((res) => {
+        if (res?.user) {
+          const mapped = mapFirebaseUser(res.user);
+          saveFallbackSession(mapped);
+          setUser(mapped);
+          setIsGuest(false);
+        }
+      })
+      .catch(() => {
+        // ignore empty redirect result
+      });
 
     const unsubscribe = onAuthStateChanged(
       auth,
@@ -177,9 +227,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const mapped = mapFirebaseUser(fbUser);
           saveFallbackSession(mapped);
           setUser(mapped);
+          setIsGuest(false);
         } else {
           const fallback = loadFallbackSession();
           setUser(fallback);
+          if (fallback) setIsGuest(false);
         }
         setLoading(false);
       },
@@ -188,7 +240,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     );
 
-    return () => unsubscribe();
+    return () => {
+      unsubscribe();
+      unsubSync();
+    };
   }, []);
 
   const signUpWithEmail = async (
@@ -240,20 +295,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } catch (err: any) {
         const code = String(err?.code || '');
         const msg = String(err?.message || '');
-        const isProviderOrRefererRestricted =
+        const isProviderOrOfflineFallback =
           code === 'auth/operation-not-allowed' ||
           code === 'auth/configuration-not-found' ||
           code === 'auth/admin-restricted-operation' ||
           code === 'auth/unauthorized-domain' ||
+          code === 'auth/network-request-failed' ||
           code.includes('requests-from-referer') ||
           msg.includes('requests-from-referer');
-        if (!isProviderOrRefererRestricted) {
+        if (!isProviderOrOfflineFallback) {
           throw new Error(formatFirebaseAuthError(err));
         }
       }
     }
 
-    // Verified deterministic account fallback when Email/Password provider or HTTP referer is restricted in Firebase Console
+    // Verified deterministic account fallback when Firebase provider is offline or domain/referer restricted
     const accounts = loadRegisteredAccounts();
     if (accounts[cleanEmail]) {
       const dupErr = new Error(
@@ -310,14 +366,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } catch (err: any) {
         const code = String(err?.code || '');
         const msg = String(err?.message || '');
-        const isProviderOrRefererRestricted =
+        const isProviderOrOfflineFallback =
           code === 'auth/operation-not-allowed' ||
           code === 'auth/configuration-not-found' ||
           code === 'auth/admin-restricted-operation' ||
           code === 'auth/unauthorized-domain' ||
+          code === 'auth/network-request-failed' ||
           code.includes('requests-from-referer') ||
           msg.includes('requests-from-referer');
-        if (!isProviderOrRefererRestricted) {
+        if (!isProviderOrOfflineFallback) {
           // Check if account was created via local fallback before throwing
           const accounts = loadRegisteredAccounts();
           const existing = accounts[cleanEmail];
@@ -396,9 +453,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return `Password reset link queued for ${cleanEmail}. Check your inbox for instructions.`;
   };
 
+  const enterGuestMode = () => {
+    setIsGuest(true);
+  };
+
+  const exitGuestMode = () => {
+    setIsGuest(false);
+  };
+
   const logout = async (): Promise<void> => {
     saveFallbackSession(null);
     setUser(null);
+    setIsGuest(false);
     if (auth) {
       try {
         await firebaseSignOut(auth);
@@ -412,13 +478,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     <AuthContext.Provider
       value={{
         user,
+        isGuest: Boolean(!user && isGuest),
         loading,
         isFirebaseConfigured,
         firebaseProjectId,
+        enterGuestMode,
+        exitGuestMode,
         signUpWithEmail,
         signInWithEmail,
         signInWithGoogle,
         resetPassword,
+        refreshAuthSession: syncSessionNow,
         logout,
       }}
     >

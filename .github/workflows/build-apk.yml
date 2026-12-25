@@ -1,0 +1,177 @@
+name: Build & Publish Forma Studio Android APK (TWA)
+
+on:
+  workflow_run:
+    workflows: ["Deploy Forma Studio to GitHub Pages"]
+    types: [completed]
+    branches: ["main"]
+  push:
+    branches: ["main"]
+    paths:
+      - "android-twa/**"
+      - "public/manifest.webmanifest"
+      - "public/.well-known/assetlinks.json"
+      - "public/icons/**"
+      - "src/**"
+      - "index.html"
+      - ".github/workflows/build-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: "android-twa-apk"
+  cancel-in-progress: true
+
+jobs:
+  build-twa-apk:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android Build Tools & Platform
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Install Bubblewrap CLI
+        run: npm install -g @bubblewrap/cli
+
+      - name: Configure Bubblewrap Environment & Keystore
+        run: |
+          mkdir -p ~/.bubblewrap android-twa
+          cat <<EOF > ~/.bubblewrap/config.json
+          {
+            "jdkPath": "${JAVA_HOME}",
+            "androidSdkPath": "${ANDROID_HOME}"
+          }
+          EOF
+
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > android-twa/android.keystore
+            KEY_ALIAS="${{ secrets.ANDROID_KEY_ALIAS }}"
+            STORE_PASS="${{ secrets.ANDROID_KEYSTORE_PASSWORD }}"
+            KEY_PASS="${{ secrets.ANDROID_KEY_PASSWORD }}"
+          else
+            echo "Using deterministic CI release keystore (set ANDROID_KEYSTORE_BASE64 secret for your private release key)."
+            KEY_ALIAS="forma-studio"
+            STORE_PASS="formastudio_ci_keystore"
+            KEY_PASS="formastudio_ci_keystore"
+            keytool -genkeypair -noprompt \
+              -dname "CN=Forma Studio, OU=Mobile, O=Forma Studio, L=Remote, ST=CA, C=US" \
+              -alias "$KEY_ALIAS" \
+              -keystore android-twa/android.keystore \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$STORE_PASS" -keypass "$KEY_PASS"
+          fi
+
+          SHA256_FINGERPRINT=$(keytool -list -v \
+            -keystore android-twa/android.keystore \
+            -alias "$KEY_ALIAS" \
+            -storepass "$STORE_PASS" 2>/dev/null \
+            | awk '/SHA256:/ {print $2; exit}')
+
+          echo "TWA_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "TWA_STORE_PASS=$STORE_PASS" >> "$GITHUB_ENV"
+          echo "TWA_KEY_PASS=$KEY_PASS" >> "$GITHUB_ENV"
+          echo "TWA_SHA256=$SHA256_FINGERPRINT" >> "$GITHUB_ENV"
+          echo "APK Signing SHA-256: $SHA256_FINGERPRINT"
+
+      - name: Generate & Build True TWA Android Project
+        working-directory: android-twa
+        run: |
+          # Ensure icon URLs resolve reliably even if GitHub Pages first deploy is still propagating
+          LIVE_ICON_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "https://tirthtpatel142.github.io/Forma-studio/icons/icon-512.png" || echo "000")
+          export LIVE_ICON_STATUS
+          if [ "$LIVE_ICON_STATUS" != "200" ]; then
+            echo "Live GitHub Pages icons returned HTTP $LIVE_ICON_STATUS; serving local public/ on port 4173 during bubblewrap update while keeping live TWA host/startUrl."
+            python3 -m http.server 4173 --directory ../public > /tmp/local_icons.log 2>&1 &
+            LOCAL_SERVER_PID=$!
+            sleep 1
+          fi
+
+          node -e "
+            const fs = require('fs');
+            const m = JSON.parse(fs.readFileSync('twa-manifest.json', 'utf8'));
+            m.host = 'tirthtpatel142.github.io';
+            m.startUrl = '/Forma-studio/?source=twa';
+            m.fullScopeUrl = 'https://tirthtpatel142.github.io/Forma-studio/';
+            m.fallbackType = 'customtabs';
+            m.signingKey = { path: './android.keystore', alias: process.env.TWA_KEY_ALIAS };
+            const runNumber = Number(process.env.GITHUB_RUN_NUMBER || '1');
+            m.appVersionCode = Math.max(4, runNumber + 3);
+            m.appVersionName = '3.1.' + runNumber;
+            if (process.env.LIVE_ICON_STATUS !== '200') {
+              m.iconUrl = 'http://127.0.0.1:4173/icons/icon-512.png';
+              m.maskableIconUrl = 'http://127.0.0.1:4173/icons/icon-maskable-512.png';
+              m.monochromeIconUrl = 'http://127.0.0.1:4173/icons/icon-512.png';
+              m.webManifestUrl = 'http://127.0.0.1:4173/manifest.webmanifest';
+            }
+            fs.writeFileSync('twa-manifest.json', JSON.stringify(m, null, 2));
+          "
+
+          yes | bubblewrap update --skipVersionUpgrade
+          if [ -n "${LOCAL_SERVER_PID:-}" ]; then
+            kill "$LOCAL_SERVER_PID" || true
+          fi
+
+          yes | bubblewrap build \
+            --skipPwaValidation \
+            --signingKeyPath="./android.keystore" \
+            --signingKeyAlias="${{ env.TWA_KEY_ALIAS }}" \
+            --storePassword="${{ env.TWA_STORE_PASS }}" \
+            --keyPassword="${{ env.TWA_KEY_PASS }}"
+
+      - name: Package Release APK (forma-studio.apk)
+        run: |
+          mkdir -p apk-dist
+          SIGNED_APK=$(find android-twa -maxdepth 2 -name "*signed*.apk" | head -n 1)
+          if [ -z "$SIGNED_APK" ]; then
+            SIGNED_APK=$(find android-twa -maxdepth 3 -name "*.apk" | head -n 1)
+          fi
+          test -f "$SIGNED_APK"
+          cp "$SIGNED_APK" apk-dist/forma-studio.apk
+          ls -lh apk-dist/forma-studio.apk
+
+      - name: Upload APK Workflow Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: forma-studio-android-apk
+          path: apk-dist/forma-studio.apk
+          retention-days: 90
+
+      - name: Publish Latest APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Forma Studio Android APK (Auto-Updated True TWA)
+          body: |
+            Always up-to-date **True Trusted Web Activity (TWA)** Android APK for **Forma Studio**.
+
+            - **Direct Latest Download:** `forma-studio.apk`
+            - **Website URL (100% Identical UI & Chrome Shared Login Session):** https://tirthtpatel142.github.io/Forma-studio/
+            - **Signing SHA-256 Fingerprint for `public/.well-known/assetlinks.json`:**
+            ```
+            ${{ env.TWA_SHA256 }}
+            ```
+          files: apk-dist/forma-studio.apk
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

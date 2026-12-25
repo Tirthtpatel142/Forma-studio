@@ -1,0 +1,67 @@
+{
+  "packageId": "studio.forma.app",
+  "host": "tirthtpatel142.github.io",
+  "name": "Forma Studio",
+  "launcherName": "Forma Studio",
+  "display": "standalone",
+  "themeColor": "#0B1120",
+  "themeColorDark": "#090D16",
+  "navigationColor": "#0B1120",
+  "navigationColorDark": "#090D16",
+  "navigationDividerColor": "#0B1120",
+  "navigationDividerColorDark": "#090D16",
+  "backgroundColor": "#090D16",
+  "enableNotifications": true,
+  "startUrl": "/Forma-studio/?source=twa",
+  "iconUrl": "https://tirthtpatel142.github.io/Forma-studio/icons/icon-512.png",
+  "maskableIconUrl": "https://tirthtpatel142.github.io/Forma-studio/icons/icon-maskable-512.png",
+  "monochromeIconUrl": "https://tirthtpatel142.github.io/Forma-studio/icons/icon-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "forma-studio"
+  },
+  "appVersionName": "3.0.0",
+  "appVersionCode": 3,
+  "shortcuts": [
+    {
+      "name": "PDF Workbench",
+      "shortName": "PDF",
+      "url": "https://tirthtpatel142.github.io/Forma-studio/?section=pdf&source=twa",
+      "chosenIconUrl": "https://tirthtpatel142.github.io/Forma-studio/icons/icon-192.png"
+    },
+    {
+      "name": "Image Studio",
+      "shortName": "Image",
+      "url": "https://tirthtpatel142.github.io/Forma-studio/?section=image&source=twa",
+      "chosenIconUrl": "https://tirthtpatel142.github.io/Forma-studio/icons/icon-192.png"
+    },
+    {
+      "name": "Pipelines",
+      "shortName": "Pipelines",
+      "url": "https://tirthtpatel142.github.io/Forma-studio/?section=pipelines&source=twa",
+      "chosenIconUrl": "https://tirthtpatel142.github.io/Forma-studio/icons/icon-192.png"
+    }
+  ],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://tirthtpatel142.github.io/Forma-studio/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {
+    "locationDelegation": {
+      "enabled": false
+    },
+    "playBilling": {
+      "enabled": false
+    }
+  },
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://tirthtpatel142.github.io/Forma-studio/",
+  "minSdkVersion": 21,
+  "orientation": "any",
+  "fingerprints": []
+}

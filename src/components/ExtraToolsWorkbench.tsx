@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { motion } from 'motion/react';
 import {
   RotateCcw,
   Copy,
@@ -22,6 +23,7 @@ import {
   ClipboardPaste,
 } from 'lucide-react';
 import { StudioTool } from '../data/toolsCatalog';
+import { AnimatedCircularIcon } from './AnimatedMotion';
 import {
   copyTextToClipboard,
   readTextFromClipboard,
@@ -76,6 +78,8 @@ interface ExtraToolsWorkbenchProps {
   ) => void;
   onClearCalcHistoryForTool?: () => void;
   onNotify?: (msg: string) => void;
+  isGuestMode?: boolean;
+  onRequireLogin?: (actionLabel: string) => boolean;
 }
 
 interface CurrencyMeta {
@@ -388,10 +392,20 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
   activeTool,
   isDark,
   calcHistoryForTool = [],
-  onSaveCalcHistoryEntry,
+  onSaveCalcHistoryEntry: rawOnSaveCalcHistoryEntry,
   onClearCalcHistoryForTool,
   onNotify,
+  isGuestMode = false,
+  onRequireLogin,
 }) => {
+  const onSaveCalcHistoryEntry = (
+    summaryLabel: string,
+    resultValue: string,
+    stateSnapshot: Record<string, any>
+  ) => {
+    if (isGuestMode && onRequireLogin && !onRequireLogin('save calculation history')) return;
+    rawOnSaveCalcHistoryEntry?.(summaryLabel, resultValue, stateSnapshot);
+  };
   const [stateByToolId, setStateByToolId] = useState<Record<string, Record<string, any>>>(() => ({
     [activeTool.id]: getDefaultToolState(activeTool.id),
   }));
@@ -579,12 +593,13 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
   };
 
   useEffect(() => {
+    if (activeTool.id !== 'extra-5-currency-converter') return;
     fetchLiveCurrencyRates(false);
     const intervalId = setInterval(() => {
       fetchLiveCurrencyRates(false);
     }, 60_000);
     return () => clearInterval(intervalId);
-  }, []);
+  }, [activeTool.id]);
 
   useEffect(() => {
     setStateByToolId((prev) =>
@@ -639,6 +654,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
   };
 
   const handleCopyText = async (textToCopy: string) => {
+    if (isGuestMode && onRequireLogin && !onRequireLogin('copy calculation results')) return;
     const ok = await copyTextToClipboard(textToCopy);
     if (ok) {
       setCopiedFlag(true);
@@ -660,6 +676,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
   };
 
   const handleExportSummaryTxt = (summaryText: string) => {
+    if (isGuestMode && onRequireLogin && !onRequireLogin('export calculation reports')) return;
     const content = [
       `Forma Studio — Calculator & Converter Studio Report`,
       `Tool: #${String(activeTool.number).padStart(2, '0')} ${activeTool.name} (${activeTool.categoryName})`,
@@ -894,7 +911,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
         summaryToCopy: summary,
         ui: (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Monthly Periodic Rate Input
               </h3>
@@ -924,7 +941,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
               </div>
             </div>
 
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Nominal APR vs. Effective Annual Rate (EAR)
               </h3>
@@ -993,7 +1010,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
         summaryToCopy: summary,
         ui: (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                   Payroll Conversion Mode
@@ -1064,7 +1081,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
               </div>
             </div>
 
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Complete Compensation Schedule
               </h3>
@@ -1127,7 +1144,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
         summaryToCopy: summary,
         ui: (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Investment Horizon Parameters
               </h3>
@@ -1168,7 +1185,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
               </div>
             </div>
 
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Compound Annual Growth Output
               </h3>
@@ -1230,7 +1247,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
         summaryToCopy: summary,
         ui: (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-3.5">
+            <div className="p-5 glass-card rounded-2xl space-y-3.5">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Compounding &amp; Contribution Inputs
               </h3>
@@ -1320,7 +1337,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
               </div>
             </div>
 
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Future Value &amp; Principal vs. Interest Split
               </h3>
@@ -1398,6 +1415,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
                         );
                       }
                       const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8' });
+                      if (isGuestMode && onRequireLogin && !onRequireLogin('export CSV schedules')) return;
                       const url = URL.createObjectURL(blob);
                       const a = document.createElement('a');
                       a.href = url;
@@ -1490,9 +1508,9 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
         ui: (
           <div className="space-y-4">
             {/* Dynamic Live Rate Telemetry Badge for ONLY the Active Selected Currency Pair */}
-            <div className="p-3.5 bg-emerald-50/80 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-900/70 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="p-3 sm:p-3.5 bg-emerald-50/80 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-900/70 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2 font-mono text-emerald-900 dark:text-emerald-200">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                 <span>
                   Live Market Rate:{' '}
                   <strong>
@@ -1516,7 +1534,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+              <div className="p-5 glass-card rounded-2xl space-y-4">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                     Currency Exchange Parameters ({allCurrenciesWithLiveRates.length} World Currencies)
@@ -1649,7 +1667,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
                 </div>
               </div>
 
-              <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+              <div className="p-5 glass-card rounded-2xl space-y-4">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                   Converted Output &amp; Denomination Ladder ({fromCode} → {toCode})
                 </h3>
@@ -1710,7 +1728,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
         summaryToCopy: summary,
         ui: (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 1. Percentage Change ((V₂ − V₁) / |V₁| × 100)
               </h3>
@@ -1755,7 +1773,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
               </div>
             </div>
 
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 2. &ldquo;What is X% of Y?&rdquo;
               </h3>
@@ -1798,7 +1816,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
               </div>
             </div>
 
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 3. &ldquo;X is what % of Y?&rdquo;
               </h3>
@@ -1870,7 +1888,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
         summaryToCopy: summary,
         ui: (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-3.5">
+            <div className="p-5 glass-card rounded-2xl space-y-3.5">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Price, Discount & Tax Inputs
               </h3>
@@ -1940,7 +1958,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
               </div>
             </div>
 
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Checkout Receipt Breakdown
               </h3>
@@ -1995,7 +2013,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
         summaryToCopy: summary,
         ui: (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Bill & Gratuity Controls
               </h3>
@@ -2059,7 +2077,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
               </div>
             </div>
 
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Per-Person & Total Split
               </h3>
@@ -2145,7 +2163,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
         ui: (
           <div className="space-y-5">
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              <div className="lg:col-span-2 p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
+              <div className="lg:col-span-2 p-4 glass-card rounded-2xl space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-bold text-slate-900 dark:text-white">
                     Function Expressions (Supports sin, cos, tan, sqrt, ln, ^, 2x)
@@ -2215,7 +2233,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
               </div>
 
               {/* Direct X-Evaluator & Domain Bounds */}
-              <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
+              <div className="p-4 glass-card rounded-2xl space-y-3">
                 <div className="text-xs font-bold text-slate-900 dark:text-white">
                   Direct Point Evaluator & Bounds
                 </div>
@@ -2287,7 +2305,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
             </div>
 
             {/* Interactive 2D Canvas Stage with Mouse + Touch Trace */}
-            <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2.5">
+            <div className="p-4 glass-card rounded-2xl space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="font-mono tabular-nums text-slate-600 dark:text-slate-300">
                   {hoverCoord ? (
@@ -2331,6 +2349,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
                   <button
                     type="button"
                     onClick={() => {
+                      if (isGuestMode && onRequireLogin && !onRequireLogin('download 2D graph PNG')) return;
                       const canvas = graphCanvasRef.current;
                       if (!canvas) return;
                       const dataUrl = canvas.toDataURL('image/png');
@@ -2414,7 +2433,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
         summaryToCopy: summary,
         ui: (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Quadratic Coefficients (ax² + bx + c = 0)
               </h3>
@@ -2440,7 +2459,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
               </div>
             </div>
 
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Roots, Discriminant & Vertex Analysis
               </h3>
@@ -2524,7 +2543,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
         summaryToCopy: summary,
         ui: (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                   BODMAS / PEMDAS Keypad & Expression
@@ -2629,7 +2648,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
               </button>
             </div>
 
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl flex flex-col justify-between space-y-4">
+            <div className="p-5 glass-card rounded-2xl flex flex-col justify-between space-y-4">
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -2705,7 +2724,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
         summaryToCopy: summary,
         ui: (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 1. Arbitrary-Precision BigInt Radix Converter
               </h3>
@@ -2808,7 +2827,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
               </div>
             </div>
 
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 2. Ratio Simplifier (A : B) &amp; Proportion Solver (A / B = C / X)
               </h3>
@@ -2895,7 +2914,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
         summaryToCopy: summary,
         ui: (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                   Conversion Input &amp; Scale Selection
@@ -2990,7 +3009,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
               </div>
             </div>
 
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
+            <div className="p-5 glass-card rounded-2xl space-y-3">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 All Equivalent Units Matrix
               </h3>
@@ -3063,7 +3082,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
         summaryToCopy: summary,
         ui: (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Date of Birth &amp; Reference Date
               </h3>
@@ -3091,7 +3110,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
               </div>
             </div>
 
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Chronological Age Breakdown
               </h3>
@@ -3216,7 +3235,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
         summaryToCopy: summary,
         ui: (
           <div className="space-y-5">
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -3444,7 +3463,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
         summaryToCopy: summary,
         ui: (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                   Body Measurements
@@ -3535,7 +3554,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
               )}
             </div>
 
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 WHO Body Mass Index Classification
               </h3>
@@ -3603,7 +3622,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
         summaryToCopy: summary,
         ui: (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-3.5">
+            <div className="p-5 glass-card rounded-2xl space-y-3.5">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                   Metabolic Profile Inputs
@@ -3738,7 +3757,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
               </div>
             </div>
 
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Daily Energy Expenditure &amp; Calorie Targets
               </h3>
@@ -3829,7 +3848,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
         summaryToCopy: summary,
         ui: (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-3.5">
+            <div className="p-5 glass-card rounded-2xl space-y-3.5">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                   US Navy Circumference Measurements
@@ -4029,7 +4048,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
               )}
             </div>
 
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Body Composition Breakdown
               </h3>
@@ -4099,7 +4118,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
         ui: (
           <div className="space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+              <div className="p-5 glass-card rounded-2xl space-y-4">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                   Loan & Mortgage Parameters
                 </h3>
@@ -4160,7 +4179,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
                 </div>
               </div>
 
-              <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+              <div className="p-5 glass-card rounded-2xl space-y-4">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                   Monthly EMI & Amortization Breakdown
                 </h3>
@@ -4236,7 +4255,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
 
             {/* Collapsible Year-by-Year Amortization Table + CSV Export */}
             {emiRes.yearlySchedule.length > 0 && (
-              <details className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl group">
+              <details className="p-4 glass-card rounded-2xl group">
                 <summary className="cursor-pointer flex items-center justify-between text-xs font-bold text-slate-800 dark:text-slate-200">
                   <span>
                     Year-by-Year Loan Amortization Schedule ({emiRes.yearlySchedule.length} Years)
@@ -4245,6 +4264,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
                     type="button"
                     onClick={(e) => {
                       e.preventDefault();
+                      if (isGuestMode && onRequireLogin && !onRequireLogin('export loan schedule CSV')) return;
                       const header = 'Year,Opening_Balance,Principal_Paid,Interest_Paid,Extra_Prepayment,Closing_Balance';
                       const rows = emiRes.yearlySchedule.map(
                         (r) =>
@@ -4324,7 +4344,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
         summaryToCopy: summary,
         ui: (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Unit Economics & Fixed Overhead Inputs
               </h3>
@@ -4384,7 +4404,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
               </div>
             </div>
 
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Profitability, ROI & Break-Even Analysis
               </h3>
@@ -4477,7 +4497,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
         summaryToCopy: summary,
         ui: (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Ohm&apos;s Law Known Parameters & Resistor Network
               </h3>
@@ -4557,7 +4577,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
               </div>
             </div>
 
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Solved Electrical Quantities (V, I, R, P)
               </h3>
@@ -4632,7 +4652,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
         summaryToCopy: summary,
         ui: (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Numeric Sample Dataset (Comma, Space, or Semicolon Separated)
               </h3>
@@ -4650,7 +4670,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
               )}
             </div>
 
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Distribution Metrics, Standard Deviation & Quartiles
               </h3>
@@ -4737,7 +4757,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
         summaryToCopy: summary,
         ui: (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 CSS Typography & Print Resolution Parameters
               </h3>
@@ -4815,7 +4835,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
               </div>
             </div>
 
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
+            <div className="p-5 glass-card rounded-2xl space-y-3">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Equivalent Design & Print Units Matrix
               </h3>
@@ -4866,7 +4886,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
         summaryToCopy: summary,
         ui: (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Payload Size & Network Link Speed
               </h3>
@@ -4943,7 +4963,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
               </div>
             </div>
 
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Estimated Transfer Duration & Benchmark Links
               </h3>
@@ -5021,7 +5041,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
         ui: (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Left Column: Input & Encoding Controls */}
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                   Input Stream &amp; Radix Options
@@ -5162,7 +5182,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
             </div>
 
             {/* Right Column: Live Monospace Output */}
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4 flex flex-col justify-between">
+            <div className="p-5 glass-card rounded-2xl space-y-4 flex flex-col justify-between">
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -5248,7 +5268,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
           <div className="space-y-5">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {/* Left Column: Input & Audio Synthesizer Controls */}
-              <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+              <div className="p-5 glass-card rounded-2xl space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                     Morse Transcoder &amp; CW Audio Controls
@@ -5425,7 +5445,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
               </div>
 
               {/* Right Column: Morse Output */}
-              <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4 flex flex-col justify-between">
+              <div className="p-5 glass-card rounded-2xl space-y-4 flex flex-col justify-between">
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -5461,7 +5481,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
             </div>
 
             {showRef && (
-              <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl">
+              <div className="p-4 glass-card rounded-2xl">
                 <div className="grid grid-cols-3 sm:grid-cols-6 md:grid-cols-9 gap-2 text-xs font-mono">
                   {MORSE_REFERENCE_CHART.map((item) => (
                     <div
@@ -5510,7 +5530,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
           <div className="space-y-5">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {/* Left Column: Cipher Controls & Input */}
-              <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+              <div className="p-5 glass-card rounded-2xl space-y-4">
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {(
                     [
@@ -5633,7 +5653,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
               </div>
 
               {/* Right Column: Cipher Output */}
-              <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4 flex flex-col justify-between">
+              <div className="p-5 glass-card rounded-2xl space-y-4 flex flex-col justify-between">
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -5660,7 +5680,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
             </div>
 
             {showAll25Shifts && (
-              <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
+              <div className="p-5 glass-card rounded-2xl space-y-3">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                   All 25 Caesar Shifts (Brute-Force Inspector)
                 </h4>
@@ -5720,7 +5740,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
         ui: (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Left Column: Format Tabs & Source Input */}
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <div className="grid grid-cols-3 gap-2">
                 {(
                   [
@@ -5844,7 +5864,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
             </div>
 
             {/* Right Column: Encoded/Decoded Output */}
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4 flex flex-col justify-between">
+            <div className="p-5 glass-card rounded-2xl space-y-4 flex flex-col justify-between">
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -5901,7 +5921,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
         ui: (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Left Column: Input Box & Summary Bar */}
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+            <div className="p-5 glass-card rounded-2xl space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                   Text &amp; Symbol Input
@@ -5959,7 +5979,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
             </div>
 
             {/* Right Column: Scrollable Codepoint Table & CSV/JSON Copy */}
-            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
+            <div className="p-5 glass-card rounded-2xl space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                   Codepoint &amp; UTF-8 Byte Table
@@ -6046,7 +6066,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
       summaryToCopy: summary,
       ui: (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+          <div className="p-5 glass-card rounded-2xl space-y-4">
             <h3 className="text-sm font-bold text-slate-900 dark:text-white">
               Lift Performance Input
             </h3>
@@ -6120,7 +6140,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
             )}
           </div>
 
-          <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
+          <div className="p-5 glass-card rounded-2xl space-y-3">
             <h3 className="text-sm font-bold text-slate-900 dark:text-white">
               Training Percentage Load Table (95% – 60%)
             </h3>
@@ -6246,29 +6266,33 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
   }, [activeTool.id]);
 
   return (
-    <div className="flex-1 p-4 sm:p-6 space-y-5 min-w-0">
-      {/* Tool Header with Reset, Save to History, Export & Copy Result Actions (Zero File Upload Dropzone) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
-        <div className="min-w-0">
-          <div className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
-            CALCULATOR AND CONVERTER STUDIO · #{String(activeTool.number).padStart(2, '0')} · {activeTool.categoryName} ·{' '}
-            {activeTool.engineLabel}
+    <div className="flex-1 p-3 sm:p-4 lg:p-5 space-y-3.5 sm:space-y-4 min-w-0">
+      {/* Tool Header with Reset, Save to History, Export & Copy Result Actions */}
+      <div className="glass-card glass-specular rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="hidden sm:block shrink-0">
+            <AnimatedCircularIcon icon={Calculator} tone="emerald" size="md" />
           </div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-white mt-0.5">
-            {activeTool.number}. {activeTool.name}
-          </h1>
-          <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-            {activeTool.shortDesc}
-          </p>
+          <div className="min-w-0">
+            <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-mono tabular-nums truncate">
+              CALC &amp; CONVERTER · #{String(activeTool.number).padStart(2, '0')} · {activeTool.categoryName}
+            </div>
+            <h1 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-0.5 font-display truncate">
+              {activeTool.number}. {activeTool.name}
+            </h1>
+            <p className="text-xs text-slate-600 dark:text-slate-400 truncate">
+              {activeTool.shortDesc}
+            </p>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={handleResetTool}
-            className="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-emerald-500 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+            className="px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 glass-well hover:border-emerald-500 rounded-xl flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 group"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <RotateCcw className="w-3.5 h-3.5 icon-spring" />
             <span>Reset</span>
           </button>
           {onSaveCalcHistoryEntry && (
@@ -6277,55 +6301,81 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
               onClick={() =>
                 onSaveCalcHistoryEntry(activeTool.name, summaryToCopy, { ...toolState })
               }
-              className="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-emerald-500 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              className="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 glass-well hover:border-emerald-500 rounded-xl flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 group"
             >
-              <Plus className="w-3.5 h-3.5 text-emerald-500" />
+              <Plus className="w-3.5 h-3.5 text-emerald-500 icon-spring" />
               <span>Save Result</span>
             </button>
           )}
           <button
             type="button"
             onClick={() => handleExportSummaryTxt(summaryToCopy)}
-            className="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-emerald-500 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+            className="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 glass-well hover:border-emerald-500 rounded-xl flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
           >
             <span>Export .TXT</span>
           </button>
-          <button
+          <motion.button
+            whileTap={{ scale: 0.94 }}
             type="button"
             onClick={() => handleCopyText(summaryToCopy)}
-            className="px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+            className={`px-3.5 py-1.5 text-xs font-semibold rounded-xl flex items-center gap-1.5 whitespace-nowrap shrink-0 group transition-all ${
+              copiedFlag
+                ? 'liquid-glass-pill-emerald liquid-bubble-pop'
+                : 'text-white btn-accent-emerald'
+            }`}
           >
-            {copiedFlag ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+            {copiedFlag ? (
+              <Check className="w-3.5 h-3.5 icon-spring" />
+            ) : (
+              <Copy className="w-3.5 h-3.5 icon-spring" />
+            )}
             <span>{copiedFlag ? 'Copied!' : 'Copy Result'}</span>
-          </button>
+          </motion.button>
         </div>
       </div>
 
       {/* Everyday Quick Preset Chips Bar */}
       {quickPresetButtons.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl">
+        <div className="flex flex-wrap items-center gap-1.5 px-3.5 py-2.5 glass-card rounded-2xl">
           <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mr-1">
             Quick Presets:
           </span>
-          {quickPresetButtons.map((preset) => (
-            <button
-              key={preset.label}
-              type="button"
-              onClick={() => updateState(preset.patch)}
-              className="px-2.5 py-1 text-xs font-medium bg-slate-100 dark:bg-slate-800 hover:bg-emerald-600 hover:text-white text-slate-700 dark:text-slate-200 rounded-md transition-colors whitespace-nowrap shrink-0"
-            >
-              {preset.label}
-            </button>
-          ))}
+          {quickPresetButtons.map((preset) => {
+            const isPresetMatched = Object.entries(preset.patch).every(
+              ([k, v]) => toolState[k] === v
+            );
+            return (
+              <motion.button
+                key={preset.label}
+                whileTap={{ scale: 0.94 }}
+                type="button"
+                onClick={() => updateState(preset.patch)}
+                className={`px-2.5 py-1 text-xs font-medium rounded-full transition-colors whitespace-nowrap shrink-0 ${
+                  isPresetMatched
+                    ? 'liquid-glass-pill-emerald font-bold'
+                    : 'glass-well hover:border-emerald-500/60 text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                {preset.label}
+              </motion.button>
+            );
+          })}
         </div>
       )}
 
       {/* Interactive Calculator / Graph / Converter Stage */}
-      {ui}
+      <motion.div
+        key={activeTool.id}
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.22 }}
+      >
+        {ui}
+      </motion.div>
 
       {/* Per-Tool Recent Calculations / Conversions History (User-Scoped, Clearable & CSV Exportable) */}
       {calcHistoryForTool.length > 0 && (
-        <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
+        <div className="p-4 glass-card rounded-2xl space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Clock className="w-3.5 h-3.5 text-emerald-500" />
@@ -6335,6 +6385,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  if (isGuestMode && onRequireLogin && !onRequireLogin('export calculation history')) return;
                   const csvHeader = 'Timestamp,Tool_ID,Tool_Name,Result';
                   const csvRows = calcHistoryForTool.map(
                     (e) =>
@@ -6367,11 +6418,11 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
             </div>
           </div>
 
-          <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+          <div className="divide-y divide-slate-200/70 dark:divide-slate-800/80 glass-well rounded-2xl overflow-hidden">
             {calcHistoryForTool.map((entry) => (
               <div
                 key={entry.id}
-                className="px-3.5 py-2.5 bg-slate-50/50 dark:bg-slate-950/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                className="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs hover:bg-white/50 dark:hover:bg-slate-800/30 transition-colors"
               >
                 <div className="min-w-0">
                   <div className="font-mono text-[11px] text-slate-400 tabular-nums">
@@ -6385,17 +6436,17 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
                   <button
                     type="button"
                     onClick={() => updateState(entry.stateSnapshot)}
-                    className="px-2.5 py-1 text-[11px] font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-emerald-500 rounded-md"
+                    className="px-2.5 py-1 text-[11px] font-medium glass-card hover:border-emerald-500 rounded-xl transition-colors"
                   >
                     Restore Inputs
                   </button>
                   <button
                     type="button"
                     onClick={() => handleCopyText(entry.resultValue)}
-                    className="p-1.5 text-slate-400 hover:text-emerald-500 rounded-md"
+                    className="p-1.5 text-slate-400 hover:text-emerald-500 rounded-xl glass-card group"
                     title="Copy saved result"
                   >
-                    <Copy className="w-3.5 h-3.5" />
+                    <Copy className="w-3.5 h-3.5 icon-spring" />
                   </button>
                 </div>
               </div>

@@ -41,6 +41,10 @@ jobs:
       - name: Prepare GitHub Pages output
         run: |
           cp dist/index.html dist/404.html
+          if [ -d public/.well-known ]; then
+            mkdir -p dist/.well-known
+            cp -r public/.well-known/. dist/.well-known/
+          fi
           touch dist/.nojekyll
 
       - name: Setup Pages
