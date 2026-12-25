@@ -59,11 +59,15 @@ jobs:
           fi
 
           echo "Using sdkmanager: $SDKMANAGER"
+          # @bubblewrap/core AndroidSdkTools.validatePath checks for $ANDROID_HOME/tools or $ANDROID_HOME/bin
+          if [ ! -e "$SDK_ROOT/bin" ] && [ ! -e "$SDK_ROOT/tools" ]; then
+            ln -sfn "$(dirname "$SDKMANAGER")" "$SDK_ROOT/bin" 2>/dev/null || sudo ln -sfn "$(dirname "$SDKMANAGER")" "$SDK_ROOT/bin"
+          fi
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
 
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-36" "platforms;android-34" "build-tools;36.1.0" "build-tools;34.0.0"
 
       - name: Install Bubblewrap CLI
         run: npm install -g @bubblewrap/cli
@@ -149,12 +153,12 @@ jobs:
           "
 
           yes | bubblewrap update --manifest="./twa-manifest.json" --skipVersionUpgrade
+          export BUBBLEWRAP_KEYSTORE_PASSWORD="${{ env.TWA_STORE_PASS }}"
+          export BUBBLEWRAP_KEY_PASSWORD="${{ env.TWA_KEY_PASS }}"
           yes | bubblewrap build \
             --skipPwaValidation \
             --signingKeyPath="./android.keystore" \
-            --signingKeyAlias="${{ env.TWA_KEY_ALIAS }}" \
-            --storePassword="${{ env.TWA_STORE_PASS }}" \
-            --keyPassword="${{ env.TWA_KEY_PASS }}"
+            --signingKeyAlias="${{ env.TWA_KEY_ALIAS }}"
 
       - name: Package Release APK (forma-studio.apk)
         run: |
