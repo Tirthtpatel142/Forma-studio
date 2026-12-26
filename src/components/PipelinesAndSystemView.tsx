@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { PDF_TOOLS, IMAGE_TOOLS, StudioTool } from '../data/toolsCatalog';
 import type { SavedPipelinePreset } from '../utils/userStorage';
-import { AnimatedCircularIcon } from './AnimatedMotion';
+import { AnimatedCircularIcon, WorkspaceCleanerHeroCard } from './AnimatedMotion';
 
 export interface AuditLogEntry {
   id: string;
@@ -272,7 +272,7 @@ export const PipelinesBuilderView: React.FC<PipelinesViewProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className="glass-card glass-specular rounded-2xl p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="glass-card glass-specular bento-card-wash bento-wash-blue rounded-2xl p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <AnimatedCircularIcon icon={Layers} tone="blue" size="md" />
           <div className="min-w-0">
@@ -520,6 +520,15 @@ export const PipelinesBuilderView: React.FC<PipelinesViewProps> = ({
               }`}
             >
               <div className="space-y-3">
+                <div className="h-1 w-full rounded-full bg-slate-200/70 dark:bg-slate-800/80 overflow-hidden">
+                  <div
+                    className={`h-full w-full rounded-full origin-left transition-transform duration-300 ease-out ${
+                      isStepEnabled
+                        ? 'bg-gradient-to-r from-blue-500 via-indigo-500 to-emerald-500 scale-x-100'
+                        : 'bg-slate-400 scale-x-[0.18]'
+                    }`}
+                  />
+                </div>
                 {/* Step Header & Order Controls */}
                 <div className="flex items-center justify-between gap-2">
                   <label className="inline-flex items-center gap-2.5 cursor-pointer">
@@ -534,7 +543,7 @@ export const PipelinesBuilderView: React.FC<PipelinesViewProps> = ({
                       {String(idx + 1).padStart(2, '0')}
                     </span>
                     <span className="text-xs font-mono font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
-                      {step.tool.studio.toUpperCase()} #{step.tool.number}
+                      {idx > 0 ? `→ ${step.tool.studio.toUpperCase()}` : step.tool.studio.toUpperCase()} #{step.tool.number}
                       {!isStepEnabled ? ' (BYPASSED)' : ''}
                     </span>
                   </label>
@@ -789,6 +798,11 @@ interface SystemAndLogsViewProps {
   onDownloadCompleted: (item: CompletedOutputHistoryItem) => void;
   onRemoveCompleted: (id: string) => void;
   onClearHistory: () => void;
+  tempBlobsCount?: number;
+  estimatedCacheBytes?: number;
+  presetsCount?: number;
+  isDark?: boolean;
+  onCleanWorkspace?: () => void;
   isGuestMode?: boolean;
   onRequireLogin?: (actionLabel: string) => boolean;
 }
@@ -804,6 +818,11 @@ export const SystemAndLogsView: React.FC<SystemAndLogsViewProps> = ({
   onDownloadCompleted,
   onRemoveCompleted,
   onClearHistory,
+  tempBlobsCount = 0,
+  estimatedCacheBytes = 0,
+  presetsCount = 0,
+  isDark = false,
+  onCleanWorkspace,
   isGuestMode = false,
   onRequireLogin,
 }) => {
@@ -888,7 +907,7 @@ export const SystemAndLogsView: React.FC<SystemAndLogsViewProps> = ({
   return (
     <div className="space-y-4">
       {/* Header & Search/Filter/Export Controls */}
-      <div className="glass-card rounded-2xl p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+      <div className="glass-card bento-card-wash bento-wash-emerald rounded-2xl p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
         <div className="flex items-start gap-3">
           <AnimatedCircularIcon icon={Archive} tone="emerald" size="sm" />
           <div>
@@ -968,6 +987,19 @@ export const SystemAndLogsView: React.FC<SystemAndLogsViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Workspace Health & Interactive Clean Orb Hero Card */}
+      {onCleanWorkspace && (
+        <WorkspaceCleanerHeroCard
+          tempBlobsCount={tempBlobsCount}
+          estimatedCacheBytes={estimatedCacheBytes}
+          recentCount={importedFiles.length + completedOutputs.length}
+          presetsCount={presetsCount}
+          isDark={isDark}
+          testId="system-clean-workspace-orb-button"
+          onCleanWorkspace={onCleanWorkspace}
+        />
+      )}
 
       {/* TOP SECTION: 1. Imported Studio Documents */}
       <section className="p-3.5 sm:p-4 glass-card rounded-2xl space-y-3">

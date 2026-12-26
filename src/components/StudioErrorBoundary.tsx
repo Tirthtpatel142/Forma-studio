@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { AlertTriangle, RefreshCw, RotateCcw } from 'lucide-react';
 
 interface StudioErrorBoundaryProps {
   children: React.ReactNode;
@@ -32,6 +32,10 @@ export class StudioErrorBoundary extends React.Component<
     }
   }
 
+  handleRetry = () => {
+    this.setState({ hasError: false, errorMessage: null });
+  };
+
   handleReset = () => {
     this.setState({ hasError: false, errorMessage: null });
     this.props.onResetTool?.();
@@ -58,14 +62,24 @@ export class StudioErrorBoundary extends React.Component<
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={this.handleReset}
-            className="px-3.5 py-2 bg-rose-600 hover:bg-rose-500 text-white font-semibold rounded-lg inline-flex items-center gap-1.5 transition-colors"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Reset Active Tool State</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={this.handleRetry}
+              className="px-3.5 py-2 glass-well border border-rose-300 dark:border-rose-700 hover:bg-white dark:hover:bg-rose-900/40 text-rose-900 dark:text-rose-100 font-semibold rounded-lg inline-flex items-center gap-1.5 transition-colors tactile-press"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Retry</span>
+            </button>
+            <button
+              type="button"
+              onClick={this.handleReset}
+              className="px-3.5 py-2 bg-rose-600 hover:bg-rose-500 text-white font-semibold rounded-lg inline-flex items-center gap-1.5 transition-colors tactile-press"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset Active Tool State</span>
+            </button>
+          </div>
         </div>
       );
     }

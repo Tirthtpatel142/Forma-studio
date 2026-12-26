@@ -25,9 +25,11 @@ import {
   BookOpen,
   ChevronDown,
   FileText,
+  ArrowUpRight,
 } from 'lucide-react';
 import type { StudioAuthUser } from '../contexts/AuthContext';
 import type { StudioPlatformMode, ThemeMode } from '../utils/platformRuntime';
+import { triggerNativeHaptic } from '../utils/nativeAndroidBridge';
 
 /**
  * Flagship FileWorks App Icon Component
@@ -125,7 +127,14 @@ export const LiquidThemeBubbleSwitch: React.FC<{
     <div
       role="group"
       aria-label="Studio theme mode"
-      style={variant === 'fixed' ? { top: 'max(0.85rem, env(safe-area-inset-top))' } : undefined}
+      style={
+        variant === 'fixed'
+          ? {
+              top: 'calc(0.75rem + var(--safe-top))',
+              right: 'max(0.85rem, var(--safe-right))',
+            }
+          : undefined
+      }
       className={`${containerClass} ${className}`}
       data-testid={`${testIdPrefix}-group`}
     >
@@ -140,7 +149,10 @@ export const LiquidThemeBubbleSwitch: React.FC<{
             aria-label={m.title}
             aria-pressed={isActive}
             data-testid={`${testIdPrefix}-${m.id}`}
-            onClick={() => onChangeThemeMode(m.id)}
+            onClick={() => {
+              triggerNativeHaptic('tick');
+              onChangeThemeMode(m.id);
+            }}
             className={`relative isolate ${
               variant === 'inline'
                 ? 'py-1.5 px-2'
@@ -338,6 +350,7 @@ export const LiquidGlassDock = <T extends string>({
     }
     if (hoveredIdRef.current !== res.closestId) {
       hoveredIdRef.current = res.closestId;
+      triggerNativeHaptic('tick');
       setScrubHoveredId(res.closestId);
     }
   };
@@ -429,6 +442,7 @@ export const LiquidGlassDock = <T extends string>({
       }}
       onTouchEnd={() => {
         if (isScrubbingRef.current && hoveredIdRef.current) {
+          triggerNativeHaptic('tap');
           onSelect(hoveredIdRef.current);
         }
         clearWaveAndTooltip();
@@ -476,7 +490,10 @@ export const LiquidGlassDock = <T extends string>({
               type="button"
               aria-label={tab.label}
               aria-current={isActive ? 'page' : undefined}
-              onClick={() => onSelect(tab.id)}
+              onClick={() => {
+                triggerNativeHaptic('tap');
+                onSelect(tab.id);
+              }}
               className={`gpu-dock-item relative isolate h-10 rounded-full flex items-center justify-center text-xs transition-[transform,color] duration-150 ease-out z-10 group shrink-0 origin-bottom ${
                 isActive
                   ? `flex-[2.2] px-3 gap-1.5 ${tab.activeTextClass}`
@@ -512,7 +529,10 @@ export const LiquidGlassDock = <T extends string>({
               itemRefs.current[tab.id] = el;
             }}
             type="button"
-            onClick={() => onSelect(tab.id)}
+            onClick={() => {
+              triggerNativeHaptic('tap');
+              onSelect(tab.id);
+            }}
             className={`gpu-dock-item relative isolate px-2.5 xl:px-3 py-1.5 rounded-full transition-[transform,color] duration-150 ease-out flex items-center gap-1 lg:gap-1.5 whitespace-nowrap shrink-0 z-10 group ${
               isActive
                 ? tab.activeTextClass
@@ -618,7 +638,15 @@ export const AnimatedProcessingMeter: React.FC<{
   progress: number;
   label?: string;
   accent?: 'blue' | 'indigo' | 'emerald';
-}> = ({ progress, label = 'Processing on-device in Web Worker engine...', accent = 'blue' }) => {
+  onCancel?: () => void;
+  isNativeApk?: boolean;
+}> = ({
+  progress,
+  label = 'Processing on-device in Web Worker engine...',
+  accent = 'blue',
+  onCancel,
+  isNativeApk = false,
+}) => {
   const clamped = Math.max(0, Math.min(100, Math.round(progress)));
   const r = 15;
   const circ = 2 * Math.PI * r;
@@ -666,18 +694,32 @@ export const AnimatedProcessingMeter: React.FC<{
               {label}
             </div>
             <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-              Local Worker Thread · Zero Cloud Upload
+              {isNativeApk
+                ? 'On-Device Worker Thread · Offline'
+                : 'Local Worker Thread · Zero Cloud Upload'}
             </div>
           </div>
         </div>
-        <span className="font-mono text-xs font-bold tabular-nums px-2.5 py-1 rounded-full glass-well text-blue-600 dark:text-blue-300 shrink-0">
-          {clamped}%
-        </span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className="font-mono text-xs font-bold tabular-nums px-2.5 py-1 rounded-full glass-well text-blue-600 dark:text-blue-300">
+            {clamped}%
+          </span>
+          {onCancel && (
+            <button
+              type="button"
+              onClick={onCancel}
+              data-testid="cancel-processing-button"
+              className="px-2.5 py-1 text-[11px] font-semibold rounded-full bg-rose-500/12 text-rose-600 dark:text-rose-400 border border-rose-500/25 hover:bg-rose-500/20 transition-colors tactile-press"
+            >
+              Cancel
+            </button>
+          )}
+        </div>
       </div>
       <div className="w-full h-2 bg-slate-200/80 dark:bg-slate-800 rounded-full overflow-hidden">
         <div
-          className="h-full bg-gradient-to-r from-blue-500 via-indigo-500 to-emerald-500 transition-all duration-150 rounded-full skeleton-shimmer"
-          style={{ width: `${clamped}%` }}
+          className="w-full h-full bg-gradient-to-r from-blue-500 via-indigo-500 to-emerald-500 transition-transform duration-150 ease-out origin-left rounded-full will-change-transform"
+          style={{ transform: `scaleX(${clamped / 100}) translateZ(0)` }}
         />
       </div>
     </motion.div>
@@ -899,7 +941,10 @@ export const LiquidSwitchPill: React.FC<{
         role="switch"
         aria-checked={checked}
         aria-label={ariaLabel || label || 'Toggle option'}
-        onClick={() => onChange(!checked)}
+        onClick={() => {
+          triggerNativeHaptic('tick');
+          onChange(!checked);
+        }}
         className={`relative isolate w-10 h-5.5 rounded-full border p-0.5 transition-colors shrink-0 ${
           checked
             ? `${activeBg} shadow-xs`
@@ -910,8 +955,10 @@ export const LiquidSwitchPill: React.FC<{
           initial={false}
           animate={{ x: checked ? 18 : 0 }}
           transition={{ type: 'spring', stiffness: 520, damping: 32 }}
-          className="block w-4 h-4 rounded-full bg-white shadow-sm ring-1 ring-slate-900/10 pointer-events-none"
-        />
+          className="block w-4 h-4 pointer-events-none"
+        >
+          <span className="elastic-switch-thumb block w-full h-full rounded-full bg-white shadow-sm ring-1 ring-slate-900/10" />
+        </motion.span>
       </button>
     </div>
   );
@@ -978,6 +1025,230 @@ export interface ProfileQuickToolChip {
   studio: 'pdf' | 'image' | 'extra';
 }
 
+function formatCompactCacheSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export interface WorkspaceCleanerHeroCardProps {
+  tempBlobsCount: number;
+  estimatedCacheBytes: number;
+  recentCount: number;
+  presetsCount: number;
+  isDark?: boolean;
+  compact?: boolean;
+  testId?: string;
+  onCleanWorkspace: () => void;
+}
+
+/**
+ * Interactive Workspace Clean Hero Card with Glowing Animated Translucent Orb & Sweep Animation.
+ * Uses pure CSS radial gradients and GPU-composited transform/opacity ripples only (zero blur lag).
+ */
+export const WorkspaceCleanerHeroCard: React.FC<WorkspaceCleanerHeroCardProps> = ({
+  tempBlobsCount,
+  estimatedCacheBytes,
+  recentCount,
+  presetsCount,
+  isDark = false,
+  compact = false,
+  testId = 'clean-workspace-orb-button',
+  onCleanWorkspace,
+}) => {
+  const [cleanPhase, setCleanPhase] = useState<'idle' | 'cleaning' | 'cleaned'>('idle');
+  const timerIdsRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    return () => {
+      timerIdsRef.current.forEach((id) => window.clearTimeout(id));
+      timerIdsRef.current = [];
+    };
+  }, []);
+
+  const handleCleanClick = () => {
+    if (cleanPhase === 'cleaning') return;
+    timerIdsRef.current.forEach((id) => window.clearTimeout(id));
+    timerIdsRef.current = [];
+    triggerNativeHaptic('tap');
+    setCleanPhase('cleaning');
+
+    const tFinishSweep = window.setTimeout(() => {
+      onCleanWorkspace();
+      triggerNativeHaptic('success');
+      setCleanPhase('cleaned');
+    }, 560);
+
+    const tReset = window.setTimeout(() => {
+      setCleanPhase('idle');
+    }, 2800);
+
+    timerIdsRef.current = [tFinishSweep, tReset];
+  };
+
+  const isCleaning = cleanPhase === 'cleaning';
+  const isCleaned = cleanPhase === 'cleaned';
+
+  const orbCoreGradient = isCleaned
+    ? isDark
+      ? 'radial-gradient(circle at 32% 28%, rgba(110,231,183,0.92) 0%, rgba(16,185,129,0.72) 45%, rgba(5,150,105,0.45) 100%)'
+      : 'radial-gradient(circle at 32% 28%, rgba(236,253,245,0.96) 0%, rgba(110,231,183,0.85) 48%, rgba(16,185,129,0.68) 100%)'
+    : isDark
+    ? 'radial-gradient(circle at 32% 28%, rgba(191,219,254,0.92) 0%, rgba(59,130,246,0.72) 48%, rgba(79,70,229,0.48) 100%)'
+    : 'radial-gradient(circle at 32% 28%, rgba(255,255,255,0.98) 0%, rgba(191,219,254,0.88) 46%, rgba(96,165,250,0.72) 100%)';
+
+  return (
+    <div
+      data-testid="workspace-cleaner-hero-card"
+      className={`glass-card bento-card-wash ${
+        isCleaned ? 'bento-wash-emerald border-emerald-500/40' : 'bento-wash-blue'
+      } rounded-2xl relative overflow-hidden transition-colors duration-300 ${
+        compact ? 'p-3 space-y-2.5' : 'p-4 space-y-3'
+      }`}
+    >
+      {/* GPU Circular Sweep Ripples During Cleaning */}
+      {isCleaning && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-hidden"
+        >
+          <span
+            className="clean-sweep-ripple absolute left-6 top-6 w-16 h-16 rounded-full border-2 border-blue-400/55 dark:border-blue-300/45"
+          />
+          <span
+            style={{ animationDelay: '130ms' }}
+            className="clean-sweep-ripple absolute left-6 top-6 w-16 h-16 rounded-full border border-emerald-400/55 dark:border-emerald-300/45"
+          />
+        </div>
+      )}
+
+      <div className="flex items-center gap-3">
+        {/* Soft Glowing Translucent Animated Orb */}
+        <div
+          className={`relative shrink-0 flex items-center justify-center ${
+            compact ? 'w-12 h-12' : 'w-14 h-14'
+          }`}
+        >
+          {/* Ambient Halo */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-2 rounded-full transition-transform duration-500"
+            style={{
+              background: isCleaned
+                ? 'radial-gradient(circle, rgba(16,185,129,0.28) 0%, transparent 72%)'
+                : 'radial-gradient(circle, rgba(59,130,246,0.26) 0%, transparent 72%)',
+              transform: isCleaning ? 'scale(1.22)' : 'scale(1)',
+            }}
+          />
+          {/* Rotating Orbital Specular Rim */}
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-0 rounded-full border border-dashed clean-orb-ring-spin ${
+              isCleaned
+                ? 'border-emerald-500/45 dark:border-emerald-400/45'
+                : 'border-blue-500/40 dark:border-blue-400/40'
+            }`}
+          />
+          {/* Orb Core */}
+          <motion.div
+            animate={
+              isCleaning
+                ? { scale: [1, 1.14, 0.96, 1.06] }
+                : isCleaned
+                ? { scale: 1.03 }
+                : { scale: 1 }
+            }
+            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+            style={{ background: orbCoreGradient }}
+            className={`relative z-10 rounded-full border border-white/65 dark:border-white/25 shadow-lg flex items-center justify-center clean-orb-breathe ${
+              compact ? 'w-10 h-10' : 'w-12 h-12'
+            }`}
+          >
+            {isCleaned ? (
+              <AnimatedSelfDrawCheckmark
+                size={compact ? 17 : 20}
+                className="text-emerald-700 dark:text-white"
+              />
+            ) : (
+              <Sparkles
+                className={`${
+                  compact ? 'w-4 h-4' : 'w-4.5 h-4.5'
+                } text-blue-700 dark:text-white ${isCleaning ? 'animate-spin' : ''}`}
+              />
+            )}
+          </motion.div>
+        </div>
+
+        {/* Real Telemetry Readout */}
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${
+                isCleaned
+                  ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                  : isCleaning
+                  ? 'bg-blue-500/15 border-blue-500/30 text-blue-700 dark:text-blue-300'
+                  : 'bg-slate-200/70 dark:bg-slate-800/80 border-slate-300/60 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              {isCleaned
+                ? 'Workspace Clean'
+                : isCleaning
+                ? 'Sweeping Cache...'
+                : 'Workspace Cache'}
+            </span>
+            <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+              {tempBlobsCount} temp {tempBlobsCount === 1 ? 'blob' : 'blobs'}
+            </span>
+          </div>
+
+          <div className="flex items-baseline gap-2">
+            <span className="text-sm sm:text-base font-extrabold font-mono text-slate-900 dark:text-white">
+              {isCleaned ? '0 KB' : formatCompactCacheSize(estimatedCacheBytes)}
+            </span>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              {isCleaned ? 'temporary cache cleared' : 'in local session memory'}
+            </span>
+          </div>
+
+          <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span>{recentCount} history items</span>
+            <span>&bull;</span>
+            <span>{presetsCount} presets kept</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Action CTA Row */}
+      <button
+        type="button"
+        onClick={handleCleanClick}
+        disabled={isCleaning}
+        data-testid={testId}
+        className={`w-full py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all tactile-press group cursor-pointer ${
+          isCleaned
+            ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm'
+            : 'btn-accent-blue text-white shadow-sm disabled:opacity-75'
+        }`}
+      >
+        {isCleaned ? (
+          <>
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            <span>Workspace Clean</span>
+          </>
+        ) : (
+          <>
+            <Trash2 className="w-3.5 h-3.5 icon-spring" />
+            <span>{isCleaning ? 'Cleaning Workspace...' : 'Clean Workspace'}</span>
+            {!isCleaning && <ArrowUpRight className="w-3.5 h-3.5 icon-arrow-diag" />}
+          </>
+        )}
+      </button>
+    </div>
+  );
+};
+
 interface SettingsDrawerProps {
   isOpen: boolean;
   onClose: () => void;
@@ -993,6 +1264,9 @@ interface SettingsDrawerProps {
   recentCount?: number;
   presetsCount?: number;
   outputsCount: number;
+  tempBlobsCount?: number;
+  estimatedCacheBytes?: number;
+  historyCount?: number;
   totalToolsCount: number;
   platformMode?: StudioPlatformMode;
   canInstallPwa?: boolean;
@@ -1029,6 +1303,9 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   recentCount = 0,
   presetsCount = 0,
   outputsCount,
+  tempBlobsCount = 0,
+  estimatedCacheBytes = 0,
+  historyCount = 0,
   totalToolsCount,
   platformMode = 'web',
   canInstallPwa = false,
@@ -1071,7 +1348,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
   const platformBadgeLabel =
     platformMode === 'apk'
-      ? 'Android App · Offline Ready'
+      ? 'On-Device · Offline · Standalone APK'
       : platformMode === 'twa'
       ? 'Android App · TWA'
       : platformMode === 'pwa'
@@ -1105,6 +1382,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             exit={isMobileViewport ? { y: '100%' } : { x: '100%' }}
             transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
             onWheel={(e) => e.stopPropagation()}
+            style={isMobileViewport ? undefined : { paddingTop: 'var(--safe-top)' }}
             className={
               isMobileViewport
                 ? 'relative z-10 w-full max-w-lg max-h-[90dvh] rounded-t-2xl glass-panel glass-specular border-t flex flex-col shadow-2xl overflow-hidden overscroll-contain'
@@ -1393,6 +1671,23 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 </div>
               </div>
 
+              {/* Workspace Health & Interactive Orb Cleaner */}
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-mono uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold px-1">
+                  Workspace Health
+                </div>
+                <WorkspaceCleanerHeroCard
+                  compact
+                  tempBlobsCount={tempBlobsCount}
+                  estimatedCacheBytes={estimatedCacheBytes}
+                  recentCount={historyCount || recentCount + outputsCount}
+                  presetsCount={presetsCount}
+                  isDark={isDark}
+                  testId="clean-workspace-orb-button"
+                  onCleanWorkspace={onClearWorkspace}
+                />
+              </div>
+
               {/* Notifications & Shortcuts */}
               <div className="space-y-1.5">
                 <div className="text-[11px] font-mono uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold px-1">
@@ -1604,7 +1899,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             </div>
 
             {/* Footer Actions */}
-            <div className="px-3.5 py-2.5 border-t border-slate-200/80 dark:border-slate-800 space-y-1.5 shrink-0 bg-slate-50/60 dark:bg-slate-950/45">
+            <div
+              style={{ paddingBottom: 'calc(0.65rem + var(--safe-bottom))' }}
+              className="px-3.5 pt-2.5 border-t border-slate-200/80 dark:border-slate-800 space-y-1.5 shrink-0 bg-slate-50/60 dark:bg-slate-950/45"
+            >
               {isGuest ? (
                 <button
                   type="button"
@@ -1618,31 +1916,18 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   <span>Sign In to Unlock Full Features</span>
                 </button>
               ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClearWorkspace();
-                      onClose();
-                    }}
-                    className="w-full py-2 px-3 glass-well hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium rounded-xl text-xs flex items-center justify-center gap-1.5 transition-colors group"
-                  >
-                    <Trash2 className="w-3.5 h-3.5 text-slate-400 icon-spring" />
-                    <span>Clear Workspace History</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onSignOut();
-                    }}
-                    data-testid="header-sign-out-button"
-                    className="w-full py-2 px-3 bg-rose-600 hover:bg-rose-500 text-white font-semibold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-colors shadow-sm group"
-                  >
-                    <LogOut className="w-3.5 h-3.5 icon-spring" />
-                    <span>Sign Out &amp; Lock Workspace</span>
-                  </button>
-                </>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onSignOut();
+                  }}
+                  data-testid="header-sign-out-button"
+                  className="w-full py-2 px-3 bg-rose-600 hover:bg-rose-500 text-white font-semibold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-colors shadow-sm group"
+                >
+                  <LogOut className="w-3.5 h-3.5 icon-spring" />
+                  <span>Sign Out &amp; Lock Workspace</span>
+                </button>
               )}
             </div>
           </motion.aside>
@@ -1663,7 +1948,10 @@ export const LogoRadialRevealOverlay: React.FC<{
   anchorScale?: number;
   onFinish?: () => void;
 }> = ({ stage, anchorX, anchorY, anchorScale = 0.5714, onFinish }) => {
-  if (stage === 'done') return null;
+  const flightRef = useRef<HTMLDivElement>(null);
+  const finishCalledRef = useRef(false);
+  const onFinishRef = useRef(onFinish);
+  onFinishRef.current = onFinish;
 
   const isFlying = stage === 'flying';
   const centerX = typeof window !== 'undefined' ? window.innerWidth / 2 : 720;
@@ -1671,6 +1959,59 @@ export const LogoRadialRevealOverlay: React.FC<{
   const targetDx = anchorX - centerX;
   const targetDy = anchorY - centerY;
   const safeScale = Number.isFinite(anchorScale) && anchorScale > 0 ? anchorScale : 0.5714;
+
+  React.useLayoutEffect(() => {
+    const el = flightRef.current;
+    if (!el || stage === 'done') return;
+
+    if (stage === 'splash') {
+      finishCalledRef.current = false;
+      const splashAnim = el.animate(
+        [
+          { transform: 'translate3d(0px, 0px, 0) scale(1.14)', opacity: 0 },
+          { transform: 'translate3d(0px, 0px, 0) scale(1.06)', opacity: 1 },
+        ],
+        { duration: 180, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
+      );
+      return () => splashAnim.cancel();
+    }
+
+    finishCalledRef.current = false;
+    const handleDone = () => {
+      if (finishCalledRef.current) return;
+      finishCalledRef.current = true;
+      onFinishRef.current?.();
+    };
+
+    const anim = el.animate(
+      [
+        { transform: 'translate3d(0px, 0px, 0) scale(1.06)', opacity: 1 },
+        {
+          transform: `translate3d(${(targetDx * 0.96).toFixed(1)}px, ${(targetDy * 0.96).toFixed(1)}px, 0) scale(${(safeScale * 1.015).toFixed(4)})`,
+          opacity: 1,
+          offset: 0.85,
+        },
+        {
+          transform: `translate3d(${targetDx.toFixed(1)}px, ${targetDy.toFixed(1)}px, 0) scale(${safeScale.toFixed(4)})`,
+          opacity: 0,
+        },
+      ],
+      {
+        duration: 660,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        fill: 'forwards',
+      }
+    );
+
+    anim.onfinish = handleDone;
+    const safetyTimer = window.setTimeout(handleDone, 740);
+    return () => {
+      window.clearTimeout(safetyTimer);
+      anim.cancel();
+    };
+  }, [stage, targetDx, targetDy, safeScale]);
+
+  if (stage === 'done') return null;
 
   return (
     <div
@@ -1688,38 +2029,13 @@ export const LogoRadialRevealOverlay: React.FC<{
         />
       )}
 
-      {/* Centered Logo Container: Strictly center-locked on the 56px emblem box so flight lands pixel-exact */}
+      {/* Centered Logo Container: Pure GPU Compositor WAAPI Flight to Top-Left Anchor */}
       <div className="fixed inset-0 flex items-center justify-center pointer-events-none">
-        <motion.div
-          initial={{ x: 0, y: 0, scale: 1.15, opacity: 0 }}
-          animate={
-            isFlying
-              ? {
-                  x: targetDx,
-                  y: targetDy,
-                  scale: safeScale,
-                  opacity: [1, 1, 0],
-                }
-              : {
-                  x: 0,
-                  y: 0,
-                  scale: 1.08,
-                  opacity: 1,
-                }
-          }
-          transition={
-            isFlying
-              ? {
-                  duration: 0.72,
-                  ease: [0.22, 1, 0.36, 1],
-                  opacity: { times: [0, 0.86, 1], duration: 0.72 },
-                }
-              : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }
-          }
-          onAnimationComplete={() => {
-            if (isFlying) {
-              onFinish?.();
-            }
+        <div
+          ref={flightRef}
+          style={{
+            transform: 'translate3d(0px, 0px, 0) scale(1.06)',
+            willChange: 'transform, opacity',
           }}
           className="radial-reveal-logo-flight relative flex items-center justify-center"
         >
@@ -1731,15 +2047,18 @@ export const LogoRadialRevealOverlay: React.FC<{
                 'radial-gradient(circle, rgba(59,130,246,0.28) 0%, rgba(99,102,241,0.12) 48%, transparent 72%)',
             }}
           />
-          <FileWorksLogo size="xl" animateEntrance={!isFlying} isLoading={!isFlying} />
-          <motion.span
-            animate={{ opacity: isFlying ? 0 : 1, y: isFlying ? -4 : 0 }}
-            transition={{ duration: 0.14, ease: 'easeOut' }}
-            className="pointer-events-none absolute top-[calc(100%+10px)] left-1/2 -translate-x-1/2 text-xs font-extrabold tracking-tight font-display text-slate-900 dark:text-white whitespace-nowrap"
+          <FileWorksLogo size="xl" animateEntrance={false} isLoading={!isFlying} />
+          <span
+            style={{
+              opacity: isFlying ? 0 : 1,
+              transform: isFlying ? 'translate3d(-50%, -4px, 0)' : 'translate3d(-50%, 0px, 0)',
+              transition: 'opacity 140ms ease-out, transform 140ms ease-out',
+            }}
+            className="pointer-events-none absolute top-[calc(100%+10px)] left-1/2 text-xs font-extrabold tracking-tight font-display text-slate-900 dark:text-white whitespace-nowrap"
           >
             FileWorks
-          </motion.span>
-        </motion.div>
+          </span>
+        </div>
       </div>
     </div>
   );

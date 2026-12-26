@@ -28,6 +28,10 @@ import {
   readTextFromClipboard,
 } from '../utils/browserCapabilities';
 import {
+  detectCapacitorNative,
+  formatExecutionBadge,
+} from '../utils/platformRuntime';
+import {
   BinaryHexFormat,
   BinaryHexDelimiter,
   bytesToBinaryHexString,
@@ -144,6 +148,7 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
   const fileInputRef = useRef<HTMLInputElement>(null);
   const txtInputRef = useRef<HTMLInputElement>(null);
   const [isDragOver, setIsDragOver] = useState(false);
+  const isNativeApk = useMemo(() => detectCapacitorNative(), []);
 
   // ============================================================================
   // Tool #56: Image ↔ Binary (0/1) & Hex Converter State
@@ -708,7 +713,7 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
   );
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-24 md:pb-6 flex flex-col min-w-0">
+    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-24 md:pb-6 mobile-scroll-clearance flex flex-col min-w-0">
       <input
         ref={fileInputRef}
         type="file"
@@ -759,7 +764,7 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
         </div>
         <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800/80">
           <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-            100% Client-Side Engine
+            {isNativeApk ? formatExecutionBadge(activeTool.executionMode, true) : '100% Client-Side Engine'}
           </span>
           <div className="flex items-center gap-1.5 shrink-0">
             <button
@@ -804,7 +809,7 @@ export const ImageDataArtCodesWorkbench: React.FC<ImageDataArtCodesWorkbenchProp
           </div>
           <div className="hidden lg:flex items-center gap-2 shrink-0">
             <span className="px-2.5 py-1 text-[11px] font-mono rounded-full bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-400/25">
-              100% Client-Side
+              {isNativeApk ? formatExecutionBadge(activeTool.executionMode, true) : '100% Client-Side'}
             </span>
           </div>
         </div>

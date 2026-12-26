@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Configure generated Capacitor Android project with FileWorks metadata, manifest flags, icons & splash assets."""
+"""Configure generated Capacitor Android project with FileWorks metadata, edge-to-edge insets, native bridge, icons & splash assets."""
 
 import os
 import re
-import shutil
 import sys
 from pathlib import Path
 from PIL import Image, ImageDraw
@@ -17,9 +16,321 @@ ICONS_DIR = ROOT / "public" / "icons"
 
 MANIFEST_PATH = MAIN_DIR / "AndroidManifest.xml"
 STRINGS_PATH = RES_DIR / "values" / "strings.xml"
+STYLES_PATH = RES_DIR / "values" / "styles.xml"
+STYLES_V28_PATH = RES_DIR / "values-v28" / "styles.xml"
 BG_COLOR_PATH = RES_DIR / "values" / "ic_launcher_background.xml"
 BUILD_GRADLE_PATH = APP_DIR / "build.gradle"
+MAIN_ACTIVITY_PATH = MAIN_DIR / "java" / "app" / "fileworks" / "twa" / "MainActivity.java"
 PUBLIC_ASSETS_INDEX = MAIN_DIR / "assets" / "public" / "index.html"
+
+
+MAIN_ACTIVITY_JAVA = r"""package app.fileworks.twa;
+
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.view.HapticFeedbackConstants;
+import android.view.View;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+
+import androidx.activity.OnBackPressedCallback;
+import androidx.core.content.FileProvider;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+
+import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.WebViewListener;
+
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+
+public class MainActivity extends BridgeActivity {
+    private volatile int lastTopCssPx = 0;
+    private volatile int lastBottomCssPx = 0;
+    private volatile int lastLeftCssPx = 0;
+    private volatile int lastRightCssPx = 0;
+    private volatile boolean currentIsDark = true;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.layoutInDisplayCutoutMode =
+                android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(lp);
+        }
+        if (Build.VERSION.SDK_INT < 35) {
+            getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
+            getWindow().setNavigationBarColor(android.graphics.Color.TRANSPARENT);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            getWindow().setNavigationBarContrastEnforced(false);
+            getWindow().setStatusBarContrastEnforced(false);
+        }
+        applySystemBarAppearance(currentIsDark);
+
+        View contentView = findViewById(android.R.id.content);
+        ViewCompat.setOnApplyWindowInsetsListener(contentView, (v, windowInsets) -> {
+            Insets sysBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
+            Insets cutout = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout());
+            Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+
+            int topPx = Math.max(sysBars.top, cutout.top);
+            int navBottomPx = Math.max(sysBars.bottom, cutout.bottom);
+            int leftPx = Math.max(sysBars.left, cutout.left);
+            int rightPx = Math.max(sysBars.right, cutout.right);
+
+            float density = Math.max(1.0f, getResources().getDisplayMetrics().density);
+            lastTopCssPx = (int) Math.ceil(topPx / density);
+            lastBottomCssPx = (int) Math.ceil(navBottomPx / density);
+            lastLeftCssPx = (int) Math.ceil(leftPx / density);
+            lastRightCssPx = (int) Math.ceil(rightPx / density);
+
+            if (bridge != null && bridge.getWebView() != null) {
+                View webParent = (View) bridge.getWebView().getParent();
+                if (webParent != null) {
+                    int imeExtra = Math.max(0, ime.bottom - navBottomPx);
+                    webParent.setPadding(0, 0, 0, imeExtra);
+                }
+            }
+
+            injectSafeAreaCssVariables();
+            return WindowInsetsCompat.CONSUMED;
+        });
+
+        if (bridge != null && bridge.getWebView() != null) {
+            bridge.getWebView().addJavascriptInterface(new FileWorksNativeBridge(), "FileWorksNative");
+            bridge.addWebViewListener(new WebViewListener() {
+                @Override
+                public void onPageLoaded(WebView webView) {
+                    injectSafeAreaCssVariables();
+                    applySystemBarAppearance(currentIsDark);
+                }
+            });
+        }
+
+        ViewCompat.requestApplyInsets(contentView);
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                WebView webView = bridge != null ? bridge.getWebView() : null;
+                if (webView == null) {
+                    moveTaskToBack(true);
+                    return;
+                }
+                webView.evaluateJavascript(
+                    "(function(){ return window.__fileworksHandleBack ? window.__fileworksHandleBack() : 'exit'; })();",
+                    result -> {
+                        if (!"\"handled\"".equals(result)) {
+                            runOnUiThread(() -> moveTaskToBack(true));
+                        }
+                    }
+                );
+            }
+        });
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        View contentView = findViewById(android.R.id.content);
+        if (contentView != null) {
+            ViewCompat.requestApplyInsets(contentView);
+        }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        View contentView = findViewById(android.R.id.content);
+        if (contentView != null) {
+            ViewCompat.requestApplyInsets(contentView);
+        }
+        injectSafeAreaCssVariables();
+    }
+
+    private void applySystemBarAppearance(boolean isDark) {
+        currentIsDark = isDark;
+        runOnUiThread(() -> {
+            WindowInsetsControllerCompat controller =
+                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+            if (controller != null) {
+                controller.setAppearanceLightStatusBars(!isDark);
+                controller.setAppearanceLightNavigationBars(!isDark);
+            }
+        });
+    }
+
+    private void injectSafeAreaCssVariables() {
+        if (bridge == null || bridge.getWebView() == null) return;
+        final String js = String.format(
+            java.util.Locale.US,
+            "try{var r=document.documentElement.style;" +
+            "r.setProperty('--android-status-bar-height','%dpx');" +
+            "r.setProperty('--android-nav-bar-height','%dpx');" +
+            "r.setProperty('--android-inset-left','%dpx');" +
+            "r.setProperty('--android-inset-right','%dpx');" +
+            "}catch(e){}",
+            lastTopCssPx, lastBottomCssPx, lastLeftCssPx, lastRightCssPx
+        );
+        runOnUiThread(() -> {
+            if (bridge != null && bridge.getWebView() != null) {
+                bridge.getWebView().evaluateJavascript(js, null);
+            }
+        });
+    }
+
+    private static String sanitizeFileName(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return "fileworks_output.bin";
+        String cleaned = raw.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
+        return cleaned.isEmpty() ? "fileworks_output.bin" : cleaned;
+    }
+
+    public class FileWorksNativeBridge {
+        @JavascriptInterface
+        public void setStatusBarTheme(boolean isDark) {
+            applySystemBarAppearance(isDark);
+        }
+
+        @JavascriptInterface
+        public void triggerHaptic(String kind) {
+            runOnUiThread(() -> {
+                View target = bridge != null ? bridge.getWebView() : getWindow().getDecorView();
+                if (target == null) return;
+                int constant = HapticFeedbackConstants.KEYBOARD_TAP;
+                if ("success".equals(kind) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    constant = HapticFeedbackConstants.CONFIRM;
+                } else if ("tick".equals(kind)) {
+                    constant = HapticFeedbackConstants.CLOCK_TICK;
+                }
+                target.performHapticFeedback(constant, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+            });
+        }
+
+        @JavascriptInterface
+        public void exitApp() {
+            runOnUiThread(() -> moveTaskToBack(true));
+        }
+
+        @JavascriptInterface
+        public String saveToDownloads(String base64Data, String fileName, String mimeType) {
+            JSONObject out = new JSONObject();
+            try {
+                byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
+                String safeName = sanitizeFileName(fileName);
+                String resolvedMime = (mimeType != null && !mimeType.isEmpty())
+                    ? mimeType
+                    : "application/octet-stream";
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ContentResolver resolver = getContentResolver();
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
+                    values.put(MediaStore.Downloads.MIME_TYPE, resolvedMime);
+                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/FileWorks");
+                    values.put(MediaStore.Downloads.IS_PENDING, 1);
+
+                    Uri collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                    Uri itemUri = resolver.insert(collection, values);
+                    if (itemUri != null) {
+                        try (OutputStream os = resolver.openOutputStream(itemUri)) {
+                            if (os != null) {
+                                os.write(bytes);
+                                os.flush();
+                            }
+                        }
+                        values.clear();
+                        values.put(MediaStore.Downloads.IS_PENDING, 0);
+                        resolver.update(itemUri, values, null, null);
+                        out.put("ok", true);
+                        out.put("location", "Downloads/FileWorks/" + safeName);
+                        return out.toString();
+                    }
+                }
+
+                File baseDir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                if (baseDir == null) baseDir = getFilesDir();
+                File fwDir = new File(baseDir, "FileWorks");
+                if (!fwDir.exists()) fwDir.mkdirs();
+                File target = new File(fwDir, safeName);
+                try (FileOutputStream fos = new FileOutputStream(target)) {
+                    fos.write(bytes);
+                    fos.flush();
+                }
+                out.put("ok", true);
+                out.put("location", "Downloads/FileWorks/" + safeName);
+                return out.toString();
+            } catch (Exception e) {
+                try {
+                    out.put("ok", false);
+                    out.put("error", String.valueOf(e.getMessage()));
+                } catch (Exception ignored) {}
+                return out.toString();
+            }
+        }
+
+        @JavascriptInterface
+        public String shareFile(String base64Data, String fileName, String mimeType) {
+            JSONObject out = new JSONObject();
+            try {
+                byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
+                String safeName = sanitizeFileName(fileName);
+                String resolvedMime = (mimeType != null && !mimeType.isEmpty())
+                    ? mimeType
+                    : "*/*";
+
+                File sharedDir = new File(getCacheDir(), "shared");
+                if (!sharedDir.exists()) sharedDir.mkdirs();
+                File outFile = new File(sharedDir, safeName);
+                try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                    fos.write(bytes);
+                    fos.flush();
+                }
+
+                Uri contentUri = FileProvider.getUriForFile(
+                    MainActivity.this,
+                    getPackageName() + ".fileprovider",
+                    outFile
+                );
+
+                Intent shareIntent = new Intent(Intent.ACTION_SEND);
+                shareIntent.setType(resolvedMime);
+                shareIntent.putExtra(Intent.EXTRA_STREAM, contentUri);
+                shareIntent.putExtra(Intent.EXTRA_SUBJECT, "FileWorks — " + safeName);
+                shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
+                Intent chooser = Intent.createChooser(shareIntent, "Share via FileWorks");
+                runOnUiThread(() -> startActivity(chooser));
+                out.put("ok", true);
+                return out.toString();
+            } catch (Exception e) {
+                try {
+                    out.put("ok", false);
+                    out.put("error", String.valueOf(e.getMessage()));
+                } catch (Exception ignored) {}
+                return out.toString();
+            }
+        }
+    }
+}
+"""
 
 
 def patch_manifest() -> None:
@@ -58,6 +369,60 @@ def patch_strings() -> None:
     STRINGS_PATH.write_text(xml, encoding="utf-8")
 
 
+def patch_styles_and_main_activity() -> None:
+    styles_xml = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        "<resources>\n"
+        '    <style name="AppTheme" parent="Theme.AppCompat.Light.DarkActionBar">\n'
+        '        <item name="colorPrimary">@color/colorPrimary</item>\n'
+        '        <item name="colorPrimaryDark">@color/colorPrimaryDark</item>\n'
+        '        <item name="colorAccent">@color/colorAccent</item>\n'
+        "    </style>\n"
+        "\n"
+        '    <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">\n'
+        '        <item name="windowActionBar">false</item>\n'
+        '        <item name="windowNoTitle">true</item>\n'
+        '        <item name="android:background">@null</item>\n'
+        '        <item name="android:statusBarColor">@android:color/transparent</item>\n'
+        '        <item name="android:navigationBarColor">@android:color/transparent</item>\n'
+        "    </style>\n"
+        "\n"
+        '    <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">\n'
+        '        <item name="android:background">@drawable/splash</item>\n'
+        '        <item name="android:statusBarColor">@android:color/transparent</item>\n'
+        '        <item name="android:navigationBarColor">@android:color/transparent</item>\n'
+        "    </style>\n"
+        "</resources>\n"
+    )
+    STYLES_PATH.write_text(styles_xml, encoding="utf-8")
+
+    styles_v28_xml = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        "<resources>\n"
+        '    <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">\n'
+        '        <item name="windowActionBar">false</item>\n'
+        '        <item name="windowNoTitle">true</item>\n'
+        '        <item name="android:background">@null</item>\n'
+        '        <item name="android:statusBarColor">@android:color/transparent</item>\n'
+        '        <item name="android:navigationBarColor">@android:color/transparent</item>\n'
+        '        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>\n'
+        "    </style>\n"
+        "\n"
+        '    <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">\n'
+        '        <item name="android:background">@drawable/splash</item>\n'
+        '        <item name="android:statusBarColor">@android:color/transparent</item>\n'
+        '        <item name="android:navigationBarColor">@android:color/transparent</item>\n'
+        '        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>\n'
+        "    </style>\n"
+        "</resources>\n"
+    )
+    STYLES_V28_PATH.parent.mkdir(parents=True, exist_ok=True)
+    STYLES_V28_PATH.write_text(styles_v28_xml, encoding="utf-8")
+
+    MAIN_ACTIVITY_PATH.parent.mkdir(parents=True, exist_ok=True)
+    MAIN_ACTIVITY_PATH.write_text(MAIN_ACTIVITY_JAVA, encoding="utf-8")
+
+
 def patch_gradle() -> None:
     run_number = int(os.environ.get("GITHUB_RUN_NUMBER", "1") or "1")
     version_code = max(10, run_number + 10)
@@ -80,7 +445,6 @@ def generate_round_icon(src_img: Image.Image, size: int) -> Image.Image:
 
 
 def generate_foreground(src_img: Image.Image, canvas_size: int) -> Image.Image:
-    # Adaptive icon safe zone: center 66% inside 108dp canvas
     inner_size = max(16, int(round(canvas_size * 0.64)))
     fg = Image.new("RGBA", (canvas_size, canvas_size), (0, 0, 0, 0))
     icon = src_img.resize((inner_size, inner_size), Image.Resampling.LANCZOS)
@@ -104,7 +468,6 @@ def generate_icons_and_splash() -> None:
         encoding="utf-8",
     )
 
-    # Remove unused default template vector drawables that could confuse icon lookup
     for stale_rel in [
         "drawable/ic_launcher_background.xml",
         "drawable-v24/ic_launcher_foreground.xml",
@@ -129,7 +492,6 @@ def generate_icons_and_splash() -> None:
         generate_round_icon(icon_512, legacy_px).save(d / "ic_launcher_round.png", "PNG")
         generate_foreground(maskable_512, fg_px).save(d / "ic_launcher_foreground.png", "PNG")
 
-    # Replace Capacitor default splash screens cleanly with FileWorks dark backdrop + emblem
     splash_bg = (7, 11, 20, 255)
     for splash_path in sorted(RES_DIR.glob("drawable*/splash.png")):
         with Image.open(splash_path) as existing:
@@ -150,9 +512,15 @@ def verify_output() -> None:
     manifest_text = MANIFEST_PATH.read_text(encoding="utf-8")
     assert 'android:exported="true"' in manifest_text, "Launcher activity must have android:exported=true"
     assert 'android:hardwareAccelerated="true"' in manifest_text, "Hardware acceleration missing"
+    assert MAIN_ACTIVITY_PATH.is_file(), "MainActivity.java missing"
+    ma_text = MAIN_ACTIVITY_PATH.read_text(encoding="utf-8")
+    assert "setOnApplyWindowInsetsListener" in ma_text, "WindowInsets listener missing"
+    assert "--android-status-bar-height" in ma_text, "Status bar CSS var injector missing"
+    assert "FileWorksNativeBridge" in ma_text, "FileWorksNative bridge missing"
+    assert STYLES_V28_PATH.is_file(), "styles-v28.xml cutout mode missing"
     png_count = len(list(RES_DIR.rglob("ic_launcher*.png")))
     assert png_count >= 15, f"Expected 15+ launcher PNGs, found {png_count}"
-    print(f"Configured Capacitor Android cleanly: {png_count} PNG launcher assets, manifest & offline bundle verified.")
+    print(f"Configured Capacitor Android cleanly: {png_count} PNG launcher assets, edge-to-edge MainActivity & offline bundle verified.")
 
 
 def main() -> int:
@@ -161,6 +529,7 @@ def main() -> int:
         return 1
     patch_manifest()
     patch_strings()
+    patch_styles_and_main_activity()
     patch_gradle()
     generate_icons_and_splash()
     verify_output()

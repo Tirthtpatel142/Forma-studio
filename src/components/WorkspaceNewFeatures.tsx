@@ -5,6 +5,7 @@ import {
   X,
   Upload,
   ArrowRight,
+  ArrowUpRight,
   FileText,
   Image as ImageIcon,
   ShieldAlert,
@@ -192,33 +193,42 @@ export const SmartDropDetectModal: React.FC<{
                       1-Tap Launch With Files Pre-Loaded:
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      {analysis.recommendations.map((rec) => (
-                        <button
-                          key={rec.tool.id}
-                          type="button"
-                          onClick={() => onLaunchRecommendedTool(rec.tool)}
-                          data-testid={`smart-rec-${rec.tool.id}`}
-                          className="p-3 rounded-2xl glass-card glass-card-hover text-left flex items-center justify-between gap-2.5 tactile-press group"
-                        >
-                          <div className="min-w-0 space-y-0.5">
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-blue-500/12 text-blue-600 dark:text-blue-400 font-bold">
-                                #{rec.tool.number}
-                              </span>
-                              <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 truncate">
-                                {rec.badge}
-                              </span>
+                      {analysis.recommendations.map((rec, recIdx) => {
+                        const recWash =
+                          rec.tool.studio === 'pdf'
+                            ? 'bento-wash-blue'
+                            : rec.tool.studio === 'image'
+                            ? 'bento-wash-indigo'
+                            : 'bento-wash-emerald';
+                        return (
+                          <button
+                            key={rec.tool.id}
+                            type="button"
+                            onClick={() => onLaunchRecommendedTool(rec.tool)}
+                            data-testid={`smart-rec-${rec.tool.id}`}
+                            style={{ '--stagger-idx': Math.min(recIdx, 7) } as React.CSSProperties}
+                            className={`p-3 rounded-2xl glass-card glass-card-hover bento-card-wash ${recWash} bento-stagger-enter text-left flex items-center justify-between gap-2.5 tactile-press group`}
+                          >
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-blue-500/12 text-blue-600 dark:text-blue-400 font-bold">
+                                  #{rec.tool.number}
+                                </span>
+                                <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 truncate">
+                                  {rec.badge}
+                                </span>
+                              </div>
+                              <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                {rec.tool.name}
+                              </div>
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
+                                {rec.reason}
+                              </div>
                             </div>
-                            <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                              {rec.tool.name}
-                            </div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
-                              {rec.reason}
-                            </div>
-                          </div>
-                          <ArrowRight className="w-4 h-4 text-blue-500 shrink-0 icon-slide-x" />
-                        </button>
-                      ))}
+                            <ArrowUpRight className="w-4 h-4 text-blue-500 shrink-0 icon-arrow-diag" />
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
@@ -990,13 +1000,20 @@ export type CatalogFilterTab = 'all' | 'pdf' | 'image' | 'extra' | 'favorites' |
  */
 const CatalogToolCard = React.memo<{
   tool: StudioTool;
+  index: number;
   isPinned: boolean;
   isCurrent: boolean;
   onSelectTool: (tool: StudioTool) => void;
   onTogglePinTool: (toolId: string, e?: React.MouseEvent) => void;
-}>(({ tool, isPinned, isCurrent, onSelectTool, onTogglePinTool }) => {
+}>(({ tool, index, isPinned, isCurrent, onSelectTool, onTogglePinTool }) => {
   const tone: 'blue' | 'indigo' | 'emerald' =
     tool.studio === 'pdf' ? 'blue' : tool.studio === 'image' ? 'indigo' : 'emerald';
+  const washClass =
+    tool.studio === 'pdf'
+      ? 'bento-wash-blue'
+      : tool.studio === 'image'
+      ? 'bento-wash-indigo'
+      : 'bento-wash-emerald';
   const IconComp =
     tool.studio === 'pdf' ? FileText : tool.studio === 'image' ? ImageIcon : Sparkles;
 
@@ -1012,7 +1029,8 @@ const CatalogToolCard = React.memo<{
         }
       }}
       data-testid={`catalog-card-${tool.id}`}
-      className={`p-3 sm:p-3.5 rounded-2xl glass-card glass-card-hover text-left cursor-pointer group flex flex-col justify-between gap-2.5 transition-transform duration-150 active:scale-[0.985] ${
+      style={{ '--stagger-idx': Math.min(index, 7) } as React.CSSProperties}
+      className={`catalog-card-item tactile-press p-3 sm:p-3.5 rounded-2xl glass-card glass-card-hover bento-card-wash ${washClass} bento-stagger-enter text-left cursor-pointer group flex flex-col justify-between gap-2.5 ${
         isCurrent ? 'ring-2 ring-blue-500/80 border-blue-500/60' : ''
       }`}
     >
@@ -1072,7 +1090,7 @@ const CatalogToolCard = React.memo<{
         <span className="uppercase">{tool.outputExt || 'AUTO'}</span>
         <span className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 font-semibold">
           <span>Open Tool</span>
-          <ArrowRight className="w-3 h-3 icon-slide-x" />
+          <ArrowUpRight className="w-3.5 h-3.5 icon-arrow-diag" />
         </span>
       </div>
     </div>
@@ -1215,10 +1233,11 @@ export const UnifiedToolCatalogGrid: React.FC<{
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-          {filteredTools.map((tool) => (
+          {filteredTools.map((tool, idx) => (
             <CatalogToolCard
               key={tool.id}
               tool={tool}
+              index={idx}
               isPinned={pinnedSet.has(tool.id)}
               isCurrent={activeToolId === tool.id}
               onSelectTool={onSelectTool}

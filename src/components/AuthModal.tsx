@@ -226,9 +226,11 @@ const RunawaySubmitTrack: React.FC<{
       ? "One more. It's slowing down."
       : 'Getting closer — keep filling fields';
 
-  const centerX = trackWidth / 2;
-  const targetX = centerX + offsetPx;
+  const safeCenterX = Number.isFinite(trackWidth) && trackWidth > 0 ? Math.round(trackWidth / 2) : 160;
   const strokeColor = accent === 'indigo' ? 'rgba(99, 102, 241, 0.72)' : 'rgba(59, 130, 246, 0.72)';
+  const tetherActive = !isReady && offsetPx !== 0;
+  const tetherSpan = Math.max(offsetPx, -safeCenterX);
+  const tetherScaleX = tetherActive ? tetherSpan / safeCenterX : 0;
 
   return (
     <div className="space-y-1.5 pt-0.5">
@@ -247,30 +249,31 @@ const RunawaySubmitTrack: React.FC<{
           }`}
         />
 
-        {/* Elastic Theme-Colored SVG Tether Connecting Center Ghost to Button */}
-        <svg
+        {/* Elastic Theme-Colored GPU Tether Connecting Center Ghost to Button */}
+        <motion.span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 w-full h-full overflow-visible"
-        >
-          <motion.line
-            x1={centerX}
-            y1={22}
-            x2={targetX}
-            y2={22}
-            animate={{
-              x2: targetX,
-              opacity: !isReady && offsetPx !== 0 ? 0.9 : 0,
-            }}
-            transition={{ type: 'spring', stiffness: 460, damping: 26 }}
-            stroke={strokeColor}
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeDasharray="4 3"
+          initial={false}
+          animate={{
+            scaleX: tetherScaleX,
+            opacity: tetherActive ? 0.9 : 0,
+          }}
+          transition={{ type: 'spring', stiffness: 460, damping: 26 }}
+          style={{
+            left: '50%',
+            width: `${safeCenterX}px`,
+            height: '2px',
+            transformOrigin: '0% 50%',
+            backgroundImage: `repeating-linear-gradient(to right, ${strokeColor} 0px, ${strokeColor} 4px, transparent 4px, transparent 7px)`,
+          }}
+          className="pointer-events-none absolute top-1/2 -translate-y-1/2 will-change-transform"
+        />
+        {tetherActive && (
+          <span
+            aria-hidden="true"
+            style={{ backgroundColor: strokeColor }}
+            className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full"
           />
-          {!isReady && offsetPx !== 0 && (
-            <circle cx={centerX} cy={22} r="3" fill={strokeColor} />
-          )}
-        </svg>
+        )}
 
         {/* Dodging / Centered Submit Pill Button — isolate Framer x motion from button CSS transform transitions */}
         <motion.div
@@ -1418,7 +1421,13 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
           testIdPrefix="login-theme-bubble"
         />
 
-        <div className="relative z-10 w-full flex flex-col items-center auth-scroll-frame px-3 py-10 sm:px-6">
+        <div
+          className="relative z-10 w-full flex flex-col items-center auth-scroll-frame px-3 sm:px-6"
+          style={{
+            paddingTop: 'calc(2.5rem + var(--safe-top))',
+            paddingBottom: 'calc(2.25rem + var(--safe-bottom))',
+          }}
+        >
           {/* Phase 1 Brand Reveal Strip */}
           <motion.div
             initial={{ opacity: 0, y: -8, scale: 0.94 }}

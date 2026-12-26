@@ -123,10 +123,19 @@ export const CommandSearchModal: React.FC<CommandSearchModalProps> = ({
 
   const visibleActions = normalizedQuery ? filteredActions : filteredActions.slice(0, 6);
   const totalNavigable = visibleActions.length + results.length;
+  const resultsContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setHighlightedIdx(0);
   }, [query, studioFilter]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const container = resultsContainerRef.current;
+    if (!container) return;
+    const target = container.querySelector<HTMLElement>(`[data-nav-idx="${highlightedIdx}"]`);
+    target?.scrollIntoView({ block: 'nearest' });
+  }, [highlightedIdx, isOpen]);
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (totalNavigable === 0) return;
@@ -300,7 +309,10 @@ export const CommandSearchModal: React.FC<CommandSearchModalProps> = ({
               </div>
             )}
 
-            <div className="max-h-[58vh] sm:max-h-96 overflow-y-auto divide-y divide-slate-200/60 dark:divide-slate-800/70">
+            <div
+              ref={resultsContainerRef}
+              className="max-h-[58vh] sm:max-h-96 overflow-y-auto divide-y divide-slate-200/60 dark:divide-slate-800/70"
+            >
               {visibleActions.length > 0 && (
                 <div className="px-4 py-2 bg-slate-50/60 dark:bg-slate-900/50 space-y-1">
                   <div className="text-[10px] font-mono uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold px-1">
@@ -313,6 +325,7 @@ export const CommandSearchModal: React.FC<CommandSearchModalProps> = ({
                         <button
                           key={action.id}
                           type="button"
+                          data-nav-idx={idx}
                           onMouseEnter={() => setHighlightedIdx(idx)}
                           onClick={() => {
                             action.onRun();
@@ -364,6 +377,7 @@ export const CommandSearchModal: React.FC<CommandSearchModalProps> = ({
                 return (
                   <div
                     key={tool.id}
+                    data-nav-idx={navIndex}
                     onMouseEnter={() => setHighlightedIdx(navIndex)}
                     onClick={() => {
                       onSelectTool(tool);

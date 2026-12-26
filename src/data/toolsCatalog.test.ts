@@ -167,3 +167,17 @@ test('MULTI_FILE_TOOL_IDS contains strictly the 11 canonical multi-file tools', 
   assert.equal(isMultiFileToolId('pdf-23-word-to-pdf'), false);
 });
 
+test('searchStudioTools supports intent synonyms and typo-tolerant fuzzy matching', async () => {
+  const { formatExecutionBadge } = await import('../utils/platformRuntime');
+  assert.equal(formatExecutionBadge('Client-Side (Browser)', true), 'On-Device · Offline');
+  assert.equal(formatExecutionBadge('Client-Side (Browser)', false), 'Client-Side (Browser)');
+
+  const shrinkResults = searchStudioTools('shrink', 'pdf');
+  assert.ok(shrinkResults.some((t) => t.id === 'pdf-46-compress'), 'Expected "shrink" synonym to match Compress PDF');
+
+  const lockResults = searchStudioTools('lock', 'pdf');
+  assert.ok(lockResults.some((t) => t.id === 'pdf-31-encrypt'), 'Expected "lock" synonym to match Protect/Encrypt');
+
+  const typoResults = searchStudioTools('compres', 'pdf');
+  assert.ok(typoResults.some((t) => t.id === 'pdf-46-compress'), 'Expected typo "compres" to match Compress PDF');
+});

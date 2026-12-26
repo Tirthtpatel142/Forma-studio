@@ -51,6 +51,14 @@ export function detectCapacitorNative(): boolean {
   return false;
 }
 
+export function formatExecutionBadge(mode: string, isNativeApk: boolean): string {
+  if (!isNativeApk) return mode;
+  return mode
+    .replace('Client-Side (Browser)', 'On-Device · Offline')
+    .replace('Client-Side (Web Crypto)', 'On-Device · Offline (Web Crypto)')
+    .replace('Client-Side', 'On-Device · Offline');
+}
+
 export function detectPlatformMode(): StudioPlatformMode {
   if (typeof window === 'undefined') return 'web';
 

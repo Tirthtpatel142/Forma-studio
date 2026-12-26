@@ -6266,7 +6266,7 @@ export const ExtraToolsWorkbench: React.FC<ExtraToolsWorkbenchProps> = ({
   }, [activeTool.id]);
 
   return (
-    <div className="flex-1 p-3 sm:p-4 lg:p-5 space-y-3.5 sm:space-y-4 min-w-0">
+    <div className="flex-1 p-3 sm:p-4 lg:p-5 pb-24 md:pb-6 mobile-scroll-clearance space-y-3.5 sm:space-y-4 min-w-0">
       {/* Tool Header with Reset, Save to History, Export & Copy Result Actions */}
       <div className="glass-card glass-specular rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">

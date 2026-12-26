@@ -3127,6 +3127,55 @@ export const EXTRA_TOOLS: StudioTool[] = [
   },
 ];
 
+const SEARCH_INTENT_SYNONYMS: Record<string, string[]> = {
+  size: ['compress', 'resize', 'kb', 'shrink', 'reduce', 'optimize', 'dimensions'],
+  shrink: ['compress', 'resize', 'reduce', 'kb', 'smaller', 'optimize'],
+  smaller: ['compress', 'resize', 'shrink', 'kb', 'reduce'],
+  reduce: ['compress', 'resize', 'shrink', 'kb', 'optimize'],
+  lock: ['protect', 'encrypt', 'password', 'security', 'redact'],
+  unlock: ['decrypt', 'password', 'unprotect', 'remove'],
+  join: ['merge', 'combine', 'stitch', 'append'],
+  combine: ['merge', 'join', 'stitch'],
+  cut: ['split', 'extract', 'trim', 'crop', 'slice'],
+  photo: ['image', 'picture', 'jpg', 'png', 'webp', 'camera'],
+  pic: ['image', 'photo', 'picture', 'png', 'jpg'],
+  img: ['image', 'photo', 'picture', 'jpg', 'png', 'webp'],
+  sign: ['signature', 'stamp', 'certify'],
+  blur: ['redact', 'pixelate', 'privacy', 'censor'],
+  hide: ['redact', 'blur', 'mask', 'pixelate', 'encrypt'],
+  text: ['ocr', 'extract', 'markdown', 'txt', 'word', 'font'],
+  flip: ['mirror', 'rotate', 'orientation'],
+  turn: ['rotate', 'orientation', 'flip'],
+  dark: ['invert', 'night', 'grayscale', 'negative'],
+  qr: ['barcode', 'scanner', 'code'],
+  math: ['calculator', 'equation', 'scientific', 'calc', 'algebra'],
+  unit: ['converter', 'currency', 'length', 'weight', 'temperature', 'convert'],
+};
+
+function boundedEditDistance(a: string, b: string, maxDist: number): number {
+  const lenDiff = Math.abs(a.length - b.length);
+  if (lenDiff > maxDist) return maxDist + 1;
+  const rows = a.length + 1;
+  const cols = b.length + 1;
+  let prev = new Array<number>(cols);
+  let curr = new Array<number>(cols);
+  for (let j = 0; j < cols; j += 1) prev[j] = j;
+  for (let i = 1; i < rows; i += 1) {
+    curr[0] = i;
+    let rowMin = curr[0];
+    for (let j = 1; j < cols; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+      if (curr[j] < rowMin) rowMin = curr[j];
+    }
+    if (rowMin > maxDist) return maxDist + 1;
+    const swap = prev;
+    prev = curr;
+    curr = swap;
+  }
+  return prev[cols - 1];
+}
+
 export function searchStudioTools(query: string, studio?: StudioType): StudioTool[] {
   const pool =
     studio === 'pdf'
@@ -3140,28 +3189,96 @@ export function searchStudioTools(query: string, studio?: StudioType): StudioToo
   if (!q) return pool;
 
   const cleanNum = q.replace(/^#0*/, '');
-  return pool.filter((t) => {
+  const hashClean = q.replace(/^#/, '');
+  const tokens = q.split(/\s+/).filter(Boolean);
+
+  const scored: { tool: StudioTool; score: number; index: number }[] = [];
+
+  for (let index = 0; index < pool.length; index += 1) {
+    const t = pool[index];
+    const nameL = t.name.toLowerCase();
+    const descL = t.shortDesc.toLowerCase();
+    const catL = t.categoryName.toLowerCase();
+    const engineL = t.engineLabel.toLowerCase();
+    const kwLower = (t.keywords || []).map((k) => k.toLowerCase());
     const paddedNum = String(t.number).padStart(2, '0');
     const studioLabel =
-      t.studio === 'extra' ? 'calculator converter calc extra' : t.studio;
+      t.studio === 'extra' ? 'calculator converter calc extra data' : t.studio;
     const studioNumTag = `${t.studio} ${t.number}`;
     const studioHashTag = `${t.studio} #${t.number}`;
     const studioPaddedTag = `${t.studio} #${paddedNum}`;
-    const calcNumTag = t.studio === 'extra' ? `calc ${t.number} converter ${t.number} calc & converter #${paddedNum}` : '';
-    const keywordMatch = t.keywords ? t.keywords.some((kw) => kw.toLowerCase().includes(q) || q.includes(kw.toLowerCase())) : false;
-    return (
-      t.name.toLowerCase().includes(q) ||
-      t.shortDesc.toLowerCase().includes(q) ||
-      t.categoryName.toLowerCase().includes(q) ||
-      t.engineLabel.toLowerCase().includes(q) ||
-      keywordMatch ||
-      studioLabel.includes(q) ||
+    const calcNumTag =
+      t.studio === 'extra'
+        ? `calc ${t.number} converter ${t.number} calc & converter #${paddedNum}`
+        : '';
+
+    const exactNumberMatch =
       String(t.number) === cleanNum ||
-      paddedNum === q.replace(/^#/, '') ||
+      paddedNum === hashClean ||
       studioNumTag.includes(q) ||
       studioHashTag.includes(q) ||
       studioPaddedTag.includes(q) ||
-      (calcNumTag ? calcNumTag.includes(q) : false)
-    );
-  });
+      (calcNumTag ? calcNumTag.includes(q) : false);
+
+    const exactPhraseMatch =
+      nameL.includes(q) ||
+      descL.includes(q) ||
+      catL.includes(q) ||
+      engineL.includes(q) ||
+      studioLabel.includes(q) ||
+      kwLower.some((kw) => kw.includes(q) || q.includes(kw));
+
+    if (exactNumberMatch || exactPhraseMatch) {
+      let score = 70;
+      if (nameL === q) score = 120;
+      else if (exactNumberMatch) score = 110;
+      else if (nameL.startsWith(q)) score = 100;
+      else if (nameL.includes(q)) score = 90;
+      else if (kwLower.some((kw) => kw === q)) score = 85;
+      scored.push({ tool: t, score, index });
+      continue;
+    }
+
+    if (tokens.length === 0) continue;
+
+    const searchableText = `${nameL} ${descL} ${catL} ${engineL} ${studioLabel} #${t.number} #${paddedNum} ${kwLower.join(' ')}`;
+    const fuzzyWords = `${nameL} ${catL} ${kwLower.join(' ')}`
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 4);
+
+    let totalTokenScore = 0;
+    let allTokensMatched = true;
+
+    for (const token of tokens) {
+      if (searchableText.includes(token)) {
+        totalTokenScore += nameL.includes(token) ? 30 : 20;
+        continue;
+      }
+
+      const synonyms = SEARCH_INTENT_SYNONYMS[token];
+      if (synonyms && synonyms.some((syn) => searchableText.includes(syn))) {
+        totalTokenScore += 14;
+        continue;
+      }
+
+      if (token.length >= 4) {
+        const maxDist = token.length >= 7 ? 2 : 1;
+        const fuzzyHit = fuzzyWords.some((w) => boundedEditDistance(token, w, maxDist) <= maxDist);
+        if (fuzzyHit) {
+          totalTokenScore += 8;
+          continue;
+        }
+      }
+
+      allTokensMatched = false;
+      break;
+    }
+
+    if (allTokensMatched && totalTokenScore > 0) {
+      scored.push({ tool: t, score: totalTokenScore, index });
+    }
+  }
+
+  scored.sort((a, b) => (b.score !== a.score ? b.score - a.score : a.index - b.index));
+  return scored.map((entry) => entry.tool);
 }
