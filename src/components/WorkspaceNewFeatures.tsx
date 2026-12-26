@@ -69,7 +69,7 @@ export const SmartDropDetectModal: React.FC<{
           onWheel={(e) => e.stopPropagation()}
           onTouchMove={(e) => e.preventDefault()}
           onClick={onClose}
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-md scroll-lock-backdrop"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 scroll-lock-backdrop"
           role="dialog"
           aria-modal="true"
           aria-label="Smart Universal File Drop & Auto-Tool Detection"
@@ -251,7 +251,7 @@ export const PreFlightAuditorModal: React.FC<{
           onWheel={(e) => e.stopPropagation()}
           onTouchMove={(e) => e.preventDefault()}
           onClick={onClose}
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-md scroll-lock-backdrop"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 scroll-lock-backdrop"
           role="dialog"
           aria-modal="true"
           aria-label="Pre-Flight Privacy and Spec Auditor"
@@ -591,6 +591,16 @@ export const InteractiveBeforeAfterCanvas: React.FC<{
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [dragging, setDragging] = useState(false);
+  const rafRef = useRef<number | null>(null);
+  const latestXRef = useRef<number>(0);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+      }
+    };
+  }, []);
 
   const updateFromClientX = (clientX: number) => {
     const rect = containerRef.current?.getBoundingClientRect();
@@ -599,9 +609,19 @@ export const InteractiveBeforeAfterCanvas: React.FC<{
     onChangeSplit(pct);
   };
 
+  const scheduleUpdateFromClientX = (clientX: number) => {
+    latestXRef.current = clientX;
+    if (rafRef.current !== null) return;
+    rafRef.current = window.requestAnimationFrame(() => {
+      rafRef.current = null;
+      updateFromClientX(latestXRef.current);
+    });
+  };
+
   return (
     <div
       ref={containerRef}
+      data-swipe-ignore={showCurtain ? 'true' : undefined}
       onPointerDown={(e) => {
         if (!showCurtain) return;
         setDragging(true);
@@ -610,7 +630,7 @@ export const InteractiveBeforeAfterCanvas: React.FC<{
       }}
       onPointerMove={(e) => {
         if (!dragging || !showCurtain) return;
-        updateFromClientX(e.clientX);
+        scheduleUpdateFromClientX(e.clientX);
       }}
       onPointerUp={() => setDragging(false)}
       onPointerCancel={() => setDragging(false)}
@@ -649,14 +669,13 @@ export const InteractiveBeforeAfterCanvas: React.FC<{
           >
             <motion.span
               animate={{
-                scale: dragging ? 1.16 : 1,
-                scaleX: dragging ? 1.12 : 1,
+                scale: dragging ? 1.14 : 1,
               }}
               transition={{ type: 'spring', stiffness: 460, damping: 28 }}
-              className={`h-8 rounded-full flex items-center justify-center backdrop-blur-md transition-all ${
+              className={`h-8 w-8 rounded-full flex items-center justify-center transition-transform duration-150 ${
                 dragging
-                  ? 'w-9 liquid-glass-pill-indigo shadow-lg'
-                  : 'w-7 liquid-glass-pill-neutral shadow-md'
+                  ? 'liquid-glass-pill-indigo shadow-lg'
+                  : 'liquid-glass-pill-neutral shadow-md'
               }`}
             >
               <GripVertical className="w-3.5 h-3.5" />
@@ -699,7 +718,7 @@ export const ApkDownloadFallbackModal: React.FC<{
           transition={{ duration: 0.18 }}
           onWheel={(e) => e.stopPropagation()}
           onTouchMove={(e) => e.preventDefault()}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-md scroll-lock-backdrop"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/72 scroll-lock-backdrop"
           role="dialog"
           aria-modal="true"
           aria-label="Android APK Release Status"
@@ -969,6 +988,97 @@ export type CatalogFilterTab = 'all' | 'pdf' | 'image' | 'extra' | 'favorites' |
  * Section 2 (Upgrade 3) + Section 3 (Upgrade 2):
  * Redesigned Category Filter Bar with gliding pill & Staggered Cascading Tool Cards
  */
+const CatalogToolCard = React.memo<{
+  tool: StudioTool;
+  isPinned: boolean;
+  isCurrent: boolean;
+  onSelectTool: (tool: StudioTool) => void;
+  onTogglePinTool: (toolId: string, e?: React.MouseEvent) => void;
+}>(({ tool, isPinned, isCurrent, onSelectTool, onTogglePinTool }) => {
+  const tone: 'blue' | 'indigo' | 'emerald' =
+    tool.studio === 'pdf' ? 'blue' : tool.studio === 'image' ? 'indigo' : 'emerald';
+  const IconComp =
+    tool.studio === 'pdf' ? FileText : tool.studio === 'image' ? ImageIcon : Sparkles;
+
+  return (
+    <div
+      onClick={() => onSelectTool(tool)}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSelectTool(tool);
+        }
+      }}
+      data-testid={`catalog-card-${tool.id}`}
+      className={`p-3 sm:p-3.5 rounded-2xl glass-card glass-card-hover text-left cursor-pointer group flex flex-col justify-between gap-2.5 transition-transform duration-150 active:scale-[0.985] ${
+        isCurrent ? 'ring-2 ring-blue-500/80 border-blue-500/60' : ''
+      }`}
+    >
+      <div className="space-y-2">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <AnimatedCircularIcon icon={IconComp} tone={tone} size="sm" />
+            <div className="flex flex-col min-w-0">
+              <span
+                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase w-fit ${
+                  tool.studio === 'pdf'
+                    ? 'bg-blue-500/12 text-blue-600 dark:text-blue-400'
+                    : tool.studio === 'image'
+                    ? 'bg-indigo-500/12 text-indigo-600 dark:text-indigo-400'
+                    : 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
+                }`}
+              >
+                {tool.studio === 'extra' ? 'DATA' : tool.studio.toUpperCase()} #
+                {String(tool.number).padStart(2, '0')}
+              </span>
+              <span className="text-[10px] text-slate-400 mt-0.5 truncate max-w-[140px]">
+                {tool.categoryName}
+              </span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onTogglePinTool(tool.id, e);
+            }}
+            aria-label={isPinned ? `Unpin ${tool.name}` : `Pin ${tool.name}`}
+            className={`p-1.5 rounded-full transition-colors duration-150 active:scale-90 shrink-0 ${
+              isPinned ? 'liquid-glass-pill-amber' : 'glass-well hover:border-amber-400'
+            }`}
+          >
+            <Star
+              className={`w-3.5 h-3.5 icon-spring ${
+                isPinned ? 'fill-amber-400 text-amber-500' : 'text-slate-400 hover:text-amber-400'
+              }`}
+            />
+          </button>
+        </div>
+
+        <div>
+          <h3 className="text-[13px] font-bold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors line-clamp-1 font-display">
+            {tool.name}
+          </h3>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 mt-0.5 leading-snug">
+            {tool.shortDesc}
+          </p>
+        </div>
+      </div>
+
+      <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800/80 flex items-center justify-between text-[11px] font-mono text-slate-500 dark:text-slate-400">
+        <span className="uppercase">{tool.outputExt || 'AUTO'}</span>
+        <span className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 font-semibold">
+          <span>Open Tool</span>
+          <ArrowRight className="w-3 h-3 icon-slide-x" />
+        </span>
+      </div>
+    </div>
+  );
+});
+
 export const UnifiedToolCatalogGrid: React.FC<{
   tools: StudioTool[];
   activeToolId: string;
@@ -987,30 +1097,45 @@ export const UnifiedToolCatalogGrid: React.FC<{
   const [filterTab, setFilterTab] = useState<CatalogFilterTab>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
-  const tabs: { id: CatalogFilterTab; label: string; count: number }[] = [
-    { id: 'all', label: 'All', count: tools.length },
-    { id: 'pdf', label: 'PDF', count: tools.filter((t) => t.studio === 'pdf').length },
-    { id: 'image', label: 'Image', count: tools.filter((t) => t.studio === 'image').length },
-    { id: 'extra', label: 'Data / Art', count: tools.filter((t) => t.studio === 'extra').length },
-    { id: 'favorites', label: 'Favorites', count: pinnedToolIds.length },
-    { id: 'recent', label: 'Recent', count: recentToolIds.length },
-  ];
+  const pinnedSet = React.useMemo(() => new Set(pinnedToolIds), [pinnedToolIds]);
+  const recentSet = React.useMemo(() => new Set(recentToolIds), [recentToolIds]);
+
+  const tabs = React.useMemo<{ id: CatalogFilterTab; label: string; count: number }[]>(() => {
+    let pdfCount = 0;
+    let imageCount = 0;
+    let extraCount = 0;
+    for (const t of tools) {
+      if (t.studio === 'pdf') pdfCount += 1;
+      else if (t.studio === 'image') imageCount += 1;
+      else if (t.studio === 'extra') extraCount += 1;
+    }
+    return [
+      { id: 'all', label: 'All', count: tools.length },
+      { id: 'pdf', label: 'PDF', count: pdfCount },
+      { id: 'image', label: 'Image', count: imageCount },
+      { id: 'extra', label: 'Data / Art', count: extraCount },
+      { id: 'favorites', label: 'Favorites', count: pinnedToolIds.length },
+      { id: 'recent', label: 'Recent', count: recentToolIds.length },
+    ];
+  }, [tools, pinnedToolIds.length, recentToolIds.length]);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
-  const filteredTools = tools.filter((tool) => {
-    if (filterTab === 'pdf' && tool.studio !== 'pdf') return false;
-    if (filterTab === 'image' && tool.studio !== 'image') return false;
-    if (filterTab === 'extra' && tool.studio !== 'extra') return false;
-    if (filterTab === 'favorites' && !pinnedToolIds.includes(tool.id)) return false;
-    if (filterTab === 'recent' && !recentToolIds.includes(tool.id)) return false;
-    if (!normalizedQuery) return true;
-    return (
-      tool.name.toLowerCase().includes(normalizedQuery) ||
-      tool.shortDesc.toLowerCase().includes(normalizedQuery) ||
-      tool.categoryName.toLowerCase().includes(normalizedQuery) ||
-      String(tool.number).includes(normalizedQuery)
-    );
-  });
+  const filteredTools = React.useMemo(() => {
+    return tools.filter((tool) => {
+      if (filterTab === 'pdf' && tool.studio !== 'pdf') return false;
+      if (filterTab === 'image' && tool.studio !== 'image') return false;
+      if (filterTab === 'extra' && tool.studio !== 'extra') return false;
+      if (filterTab === 'favorites' && !pinnedSet.has(tool.id)) return false;
+      if (filterTab === 'recent' && !recentSet.has(tool.id)) return false;
+      if (!normalizedQuery) return true;
+      return (
+        tool.name.toLowerCase().includes(normalizedQuery) ||
+        tool.shortDesc.toLowerCase().includes(normalizedQuery) ||
+        tool.categoryName.toLowerCase().includes(normalizedQuery) ||
+        String(tool.number).includes(normalizedQuery)
+      );
+    });
+  }, [tools, filterTab, pinnedSet, recentSet, normalizedQuery]);
 
   return (
     <div className="space-y-4" data-testid="unified-tool-catalog">
@@ -1078,7 +1203,7 @@ export const UnifiedToolCatalogGrid: React.FC<{
         </div>
       </div>
 
-      {/* Staggered Cascade Tool Cards Grid */}
+      {/* Lightweight Memoized Tool Cards Grid */}
       {filteredTools.length === 0 ? (
         <div className="p-8 glass-card rounded-2xl text-center space-y-2">
           <div className="text-sm font-semibold text-slate-800 dark:text-slate-200">
@@ -1089,110 +1214,18 @@ export const UnifiedToolCatalogGrid: React.FC<{
           </p>
         </div>
       ) : (
-        <motion.div
-          key={`${filterTab}-${normalizedQuery}`}
-          className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3"
-        >
-          {filteredTools.map((tool, index) => {
-            const isPinned = pinnedToolIds.includes(tool.id);
-            const isCurrent = activeToolId === tool.id;
-            const tone: 'blue' | 'indigo' | 'emerald' =
-              tool.studio === 'pdf' ? 'blue' : tool.studio === 'image' ? 'indigo' : 'emerald';
-            const IconComp =
-              tool.studio === 'pdf' ? FileText : tool.studio === 'image' ? ImageIcon : Sparkles;
-
-            return (
-              <motion.div
-                key={tool.id}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{
-                  duration: 0.22,
-                  delay: Math.min(index, 15) * 0.02,
-                  ease: [0.22, 1, 0.36, 1],
-                }}
-                onClick={() => onSelectTool(tool)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onSelectTool(tool);
-                  }
-                }}
-                data-testid={`catalog-card-${tool.id}`}
-                className={`p-3 sm:p-3.5 rounded-2xl glass-card glass-card-hover text-left cursor-pointer group flex flex-col justify-between gap-2.5 transition-all ${
-                  isCurrent ? 'ring-2 ring-blue-500/80 border-blue-500/60' : ''
-                }`}
-              >
-                <div className="space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <AnimatedCircularIcon icon={IconComp} tone={tone} size="sm" />
-                      <div className="flex flex-col min-w-0">
-                        <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase w-fit ${
-                            tool.studio === 'pdf'
-                              ? 'bg-blue-500/12 text-blue-600 dark:text-blue-400'
-                              : tool.studio === 'image'
-                              ? 'bg-indigo-500/12 text-indigo-600 dark:text-indigo-400'
-                              : 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
-                          }`}
-                        >
-                          {tool.studio === 'extra' ? 'DATA' : tool.studio.toUpperCase()} #
-                          {String(tool.number).padStart(2, '0')}
-                        </span>
-                        <span className="text-[10px] text-slate-400 mt-0.5 truncate max-w-[140px]">
-                          {tool.categoryName}
-                        </span>
-                      </div>
-                    </div>
-
-                    <motion.button
-                      whileTap={{ scale: 0.84 }}
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onTogglePinTool(tool.id, e);
-                      }}
-                      aria-label={isPinned ? `Unpin ${tool.name}` : `Pin ${tool.name}`}
-                      className={`p-1.5 rounded-full transition-colors shrink-0 ${
-                        isPinned
-                          ? 'liquid-glass-pill-amber liquid-bubble-pop'
-                          : 'glass-well hover:border-amber-400'
-                      }`}
-                    >
-                      <Star
-                        className={`w-3.5 h-3.5 icon-spring ${
-                          isPinned
-                            ? 'fill-amber-400 text-amber-500'
-                            : 'text-slate-400 hover:text-amber-400'
-                        }`}
-                      />
-                    </motion.button>
-                  </div>
-
-                  <div>
-                    <h3 className="text-[13px] font-bold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors line-clamp-1 font-display">
-                      {tool.name}
-                    </h3>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 mt-0.5 leading-snug">
-                      {tool.shortDesc}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800/80 flex items-center justify-between text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                  <span className="uppercase">{tool.outputExt || 'AUTO'}</span>
-                  <span className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 font-semibold">
-                    <span>Open Tool</span>
-                    <ArrowRight className="w-3 h-3 icon-slide-x" />
-                  </span>
-                </div>
-              </motion.div>
-            );
-          })}
-        </motion.div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+          {filteredTools.map((tool) => (
+            <CatalogToolCard
+              key={tool.id}
+              tool={tool}
+              isPinned={pinnedSet.has(tool.id)}
+              isCurrent={activeToolId === tool.id}
+              onSelectTool={onSelectTool}
+              onTogglePinTool={onTogglePinTool}
+            />
+          ))}
+        </div>
       )}
     </div>
   );
@@ -1370,7 +1403,7 @@ export const StudioScratchpadDrawer: React.FC<{
         <div
           onWheel={(e) => e.stopPropagation()}
           onTouchMove={(e) => e.preventDefault()}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-md scroll-lock-backdrop"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/72 scroll-lock-backdrop"
           role="dialog"
           aria-modal="true"
           aria-label="Studio Scratchpad"

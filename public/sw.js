@@ -1,6 +1,6 @@
 /* FileWorks Service Worker — Offline App-Shell & Local Asset Cache */
-const SHELL_CACHE = 'fileworks-shell-v6';
-const RUNTIME_CACHE = 'fileworks-runtime-v6';
+const SHELL_CACHE = 'fileworks-shell-v7';
+const RUNTIME_CACHE = 'fileworks-runtime-v7';
 
 const CORE_SHELL_ASSETS = [
   './',

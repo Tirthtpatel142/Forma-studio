@@ -7,6 +7,7 @@ on:
       - "src/**"
       - "index.html"
       - "public/icons/**"
+      - "public/assets/**"
       - "public/manifest.webmanifest"
       - "capacitor.config.json"
       - "package.json"

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useRef, useMemo, memo, useCallback, lazy, Suspense } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { PDFDocument } from 'pdf-lib';
 import JSZip from 'jszip';
@@ -319,6 +319,143 @@ function buildDefaultParams(tool: StudioTool): Record<string, any> {
   return defaults;
 }
 
+const SWIPE_SECTION_ORDER: readonly ActiveSection[] = ['pdf', 'image', 'extra', 'pipelines', 'system'];
+
+const SidebarToolRow = memo<{
+  tool: StudioTool;
+  isSelected: boolean;
+  isPinned: boolean;
+  isPulsing: boolean;
+  variant: 'pinned' | 'catalog';
+  activeSection: ActiveSection;
+  onSelect: (tool: StudioTool) => void;
+  onTogglePin: (toolId: string, e: React.MouseEvent) => void;
+}>(({ tool, isSelected, isPinned, isPulsing, variant, activeSection, onSelect, onTogglePin }) => {
+  if (variant === 'pinned') {
+    return (
+      <div
+        onClick={() => onSelect(tool)}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onSelect(tool);
+          }
+        }}
+        className={`relative isolate mx-2 my-0.5 rounded-xl px-2.5 py-1.5 transition-colors flex items-center justify-between gap-2 cursor-pointer group z-10 ${
+          isSelected
+            ? 'font-bold text-amber-900 dark:text-amber-100'
+            : 'hover:bg-slate-100/80 dark:hover:bg-slate-800/60 text-slate-800 dark:text-slate-200'
+        }`}
+      >
+        {isSelected && (
+          <motion.span
+            layoutId="sidebar-pinned-pill"
+            transition={{ type: 'spring', stiffness: 450, damping: 34 }}
+            className="absolute inset-0 rounded-xl liquid-glass-pill-amber -z-10 pointer-events-none"
+          />
+        )}
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="w-6 h-6 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 font-mono text-[10px] font-bold flex items-center justify-center shrink-0">
+            {String(tool.number).padStart(2, '0')}
+          </span>
+          <div className="min-w-0">
+            <div className="text-[10px] text-amber-700/80 dark:text-amber-400/80 font-mono tabular-nums truncate">
+              {tool.studio === 'extra' ? 'CALC' : tool.studio.toUpperCase()}
+            </div>
+            <div className="text-xs font-semibold truncate">{tool.name}</div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={(e) => onTogglePin(tool.id, e)}
+          aria-label={`Unpin ${tool.name}`}
+          className={`p-1 text-amber-500 hover:text-amber-600 rounded-full shrink-0 transition-transform duration-150 active:scale-90 ${
+            isPulsing ? 'liquid-bubble-pop' : ''
+          }`}
+        >
+          <Star className="w-3.5 h-3.5 fill-amber-400 icon-spring" />
+        </button>
+      </div>
+    );
+  }
+
+  const activeGlass =
+    activeSection === 'pdf'
+      ? 'liquid-glass-pill-blue'
+      : activeSection === 'image'
+      ? 'liquid-glass-pill-indigo'
+      : 'liquid-glass-pill-emerald';
+
+  return (
+    <div
+      onClick={() => onSelect(tool)}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSelect(tool);
+        }
+      }}
+      className={`relative isolate mx-2 my-0.5 rounded-xl px-2.5 py-2 transition-colors flex items-center justify-between gap-2 cursor-pointer group z-10 ${
+        isSelected
+          ? 'font-bold'
+          : 'hover:bg-slate-100/80 dark:hover:bg-slate-800/60 text-slate-800 dark:text-slate-200'
+      }`}
+    >
+      {isSelected && (
+        <motion.span
+          layoutId="sidebar-active-pill"
+          transition={{ type: 'spring', stiffness: 450, damping: 34 }}
+          className={`absolute inset-0 rounded-xl -z-10 pointer-events-none ${activeGlass}`}
+        />
+      )}
+      <div className="flex items-center gap-2.5 min-w-0">
+        <span
+          className={`w-6 h-6 rounded-full font-mono text-[10px] font-bold flex items-center justify-center shrink-0 transition-colors ${
+            isSelected
+              ? activeSection === 'pdf'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : activeSection === 'image'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'bg-emerald-600 text-white shadow-xs'
+              : 'bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+          }`}
+        >
+          {String(tool.number).padStart(2, '0')}
+        </span>
+        <div className="min-w-0">
+          <div className="text-[10px] text-slate-400 dark:text-slate-400 font-mono truncate">
+            {tool.categoryName}
+          </div>
+          <div className="text-xs font-semibold truncate mt-0.5">{tool.name}</div>
+        </div>
+      </div>
+      <div className="flex items-center gap-1 shrink-0">
+        <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400 uppercase px-1.5 py-0.5 rounded-full bg-slate-100/90 dark:bg-slate-800/80">
+          {tool.studio === 'extra' ? 'LIVE' : `.${tool.outputExt}`}
+        </span>
+        <button
+          type="button"
+          onClick={(e) => onTogglePin(tool.id, e)}
+          aria-label={isPinned ? `Unpin ${tool.name}` : `Pin ${tool.name}`}
+          className={`p-1 rounded-full transition-transform duration-150 active:scale-90 ${
+            isPulsing ? 'liquid-bubble-pop' : ''
+          } ${
+            isPinned
+              ? 'text-amber-500 hover:text-amber-600'
+              : 'text-slate-300 dark:text-slate-600 hover:text-amber-400'
+          }`}
+        >
+          <Star className={`w-3.5 h-3.5 icon-spring ${isPinned ? 'fill-amber-400' : ''}`} />
+        </button>
+      </div>
+    </div>
+  );
+});
+
 export default function App() {
   return (
     <AuthProvider>
@@ -428,12 +565,20 @@ function FileWorksWorkspace() {
         setRevealStage('flying');
       });
     }, holdMs);
-    const t2 = window.setTimeout(() => setRevealStage('done'), holdMs + 880);
+    const t2 = window.setTimeout(() => setRevealStage('done'), holdMs + 760);
     revealTimersRef.current = [t1, t2];
   };
 
   useEffect(() => {
-    return () => clearRevealTimers();
+    return () => {
+      clearRevealTimers();
+      if (scrollRafIdRef.current !== null) {
+        window.cancelAnimationFrame(scrollRafIdRef.current);
+      }
+      if (swipeStateRef.current.rafId !== null) {
+        window.cancelAnimationFrame(swipeStateRef.current.rafId);
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -546,7 +691,8 @@ function FileWorksWorkspace() {
   const [apkChecking, setApkChecking] = useState<boolean>(false);
   const [isApkFallbackOpen, setIsApkFallbackOpen] = useState<boolean>(false);
   const [apkResolution, setApkResolution] = useState<ApkReleaseResolution | null>(null);
-  const [workbenchScrollProgress, setWorkbenchScrollProgress] = useState<number>(0);
+  const scrollProgressBarRef = useRef<HTMLDivElement>(null);
+  const scrollRafIdRef = useRef<number | null>(null);
   const [inToolViewTab, setInToolViewTab] = useState<'settings' | 'preview' | 'output'>('settings');
   const [runCompletedFlash, setRunCompletedFlash] = useState<boolean>(false);
   const [copiedActionBadge, setCopiedActionBadge] = useState<'copy-img' | 'copy-text' | 'share' | null>(null);
@@ -575,6 +721,17 @@ function FileWorksWorkspace() {
   const stampInputRef = useRef<HTMLInputElement>(null);
   const outputBannerRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
+  const swipeStageRef = useRef<HTMLDivElement>(null);
+  const swipeStateRef = useRef<{
+    active: boolean;
+    lockedAxis: 'none' | 'x' | 'y';
+    startX: number;
+    startY: number;
+    lastDx: number;
+    rafId: number | null;
+  }>({ active: false, lockedAxis: 'none', startX: 0, startY: 0, lastDx: 0, rafId: null });
+  const selectToolHandlerRef = useRef<(tool: StudioTool) => void>(() => {});
+  const togglePinHandlerRef = useRef<(toolId: string, e?: React.MouseEvent) => void>(() => {});
   const hydratedUidRef = useRef<string | null>(null);
   const [hydratedPrefsUid, setHydratedPrefsUid] = useState<string | null>(null);
 
@@ -1130,17 +1287,18 @@ function FileWorksWorkspace() {
     return () => window.removeEventListener('forma-sw-update-available', onSwUpdate);
   }, []);
 
-  // Section 5 Independent Center Pane Scroll Progress Hairline Handler
+  // Section 5 Independent Center Pane Scroll Progress Hairline Handler (rAF + direct DOM transform; zero React re-renders)
   const handlePaneScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
-    const maxScroll = el.scrollHeight - el.clientHeight;
-    if (maxScroll <= 0) {
-      setWorkbenchScrollProgress(0);
-    } else {
-      setWorkbenchScrollProgress(
-        Math.max(0, Math.min(100, Math.round((el.scrollTop / maxScroll) * 100)))
-      );
-    }
+    if (scrollRafIdRef.current !== null) return;
+    scrollRafIdRef.current = window.requestAnimationFrame(() => {
+      scrollRafIdRef.current = null;
+      const bar = scrollProgressBarRef.current;
+      if (!bar) return;
+      const maxScroll = el.scrollHeight - el.clientHeight;
+      const ratio = maxScroll <= 0 ? 0 : Math.max(0, Math.min(1, el.scrollTop / maxScroll));
+      bar.style.transform = `scaleX(${ratio})`;
+    });
   };
 
   // Global Cmd+K / Ctrl+K, Alt+1..5 studio switchers, ? shortcuts modal, and Esc to close modals
@@ -1562,7 +1720,9 @@ function FileWorksWorkspace() {
       setViewMode('workbench');
     }
 
-    setWorkbenchScrollProgress(0);
+    if (scrollProgressBarRef.current) {
+      scrollProgressBarRef.current.style.transform = 'scaleX(0)';
+    }
     mainCenterScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -1597,6 +1757,126 @@ function FileWorksWorkspace() {
       setParamsByToolId((prev) =>
         prev[nextTool.id] ? prev : { ...prev, [nextTool.id]: buildDefaultParams(nextTool) }
       );
+    }
+  };
+
+  const handleMainTouchStart = (e: React.TouchEvent<HTMLElement>) => {
+    if (e.touches.length !== 1) return;
+    if (typeof window !== 'undefined' && window.innerWidth >= 1024) return;
+    if (
+      isMobileToolDrawerOpen ||
+      isMobileInspectorSheetOpen ||
+      isSettingsOpen ||
+      isSearchOpen ||
+      isGuestAuthModalOpen ||
+      isSmartDropOpen ||
+      isShortcutsOpen ||
+      isScratchpadOpen ||
+      isApkFallbackOpen ||
+      Boolean(pdfViewerModal) ||
+      Boolean(assetPreviewModal)
+    ) {
+      return;
+    }
+    const touch = e.touches[0];
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 390;
+    if (touch.clientX < 14 || touch.clientX > vw - 14) return;
+
+    let node = e.target as HTMLElement | null;
+    while (node && node !== e.currentTarget) {
+      if (
+        node.dataset?.swipeIgnore === 'true' ||
+        node.tagName === 'INPUT' ||
+        node.tagName === 'TEXTAREA' ||
+        node.tagName === 'SELECT' ||
+        node.tagName === 'CANVAS' ||
+        node.getAttribute('role') === 'slider'
+      ) {
+        return;
+      }
+      if (node.scrollWidth > node.clientWidth + 4) {
+        const ox = window.getComputedStyle(node).overflowX;
+        if (ox === 'auto' || ox === 'scroll') {
+          return;
+        }
+      }
+      node = node.parentElement;
+    }
+
+    const stage = swipeStageRef.current;
+    if (stage) {
+      stage.style.transition = 'none';
+    }
+    swipeStateRef.current = {
+      active: true,
+      lockedAxis: 'none',
+      startX: touch.clientX,
+      startY: touch.clientY,
+      lastDx: 0,
+      rafId: null,
+    };
+  };
+
+  const handleMainTouchMove = (e: React.TouchEvent<HTMLElement>) => {
+    const st = swipeStateRef.current;
+    if (!st.active || e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    const dx = touch.clientX - st.startX;
+    const dy = touch.clientY - st.startY;
+    if (st.lockedAxis === 'none') {
+      if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
+      if (Math.abs(dx) > Math.abs(dy) * 1.4) {
+        st.lockedAxis = 'x';
+      } else {
+        st.lockedAxis = 'y';
+        st.active = false;
+        return;
+      }
+    }
+    if (st.lockedAxis !== 'x') return;
+    st.lastDx = dx;
+    if (st.rafId !== null) return;
+    st.rafId = window.requestAnimationFrame(() => {
+      st.rafId = null;
+      const stage = swipeStageRef.current;
+      if (!stage) return;
+      const idx = SWIPE_SECTION_ORDER.indexOf(activeSection);
+      const atStart = idx <= 0 && st.lastDx > 0;
+      const atEnd = idx >= SWIPE_SECTION_ORDER.length - 1 && st.lastDx < 0;
+      const damp = atStart || atEnd ? 0.16 : 0.42;
+      const clampedX = Math.max(-96, Math.min(96, st.lastDx * damp));
+      const fade = Math.max(0.84, 1 - Math.abs(clampedX) / 480);
+      stage.style.transform = `translate3d(${clampedX}px, 0, 0)`;
+      stage.style.opacity = String(fade);
+    });
+  };
+
+  const handleMainTouchEnd = () => {
+    const st = swipeStateRef.current;
+    if (st.rafId !== null) {
+      window.cancelAnimationFrame(st.rafId);
+      st.rafId = null;
+    }
+    const shouldCommit = st.active && st.lockedAxis === 'x' && Math.abs(st.lastDx) > 52;
+    const dir = st.lastDx < 0 ? 1 : -1;
+    st.active = false;
+    st.lockedAxis = 'none';
+    st.lastDx = 0;
+
+    const stage = swipeStageRef.current;
+    if (stage) {
+      stage.style.transition =
+        'transform 210ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out';
+      stage.style.transform = 'translate3d(0, 0, 0)';
+      stage.style.opacity = '1';
+    }
+
+    if (shouldCommit) {
+      const curIdx = SWIPE_SECTION_ORDER.indexOf(activeSection);
+      const nextIdx = curIdx + dir;
+      if (nextIdx >= 0 && nextIdx < SWIPE_SECTION_ORDER.length) {
+        handleStudioSwitch(SWIPE_SECTION_ORDER[nextIdx]);
+      }
     }
   };
 
@@ -2943,28 +3223,51 @@ function FileWorksWorkspace() {
     handleSelectTool(activeStudioTools[nextIdx]);
   };
 
-  const filteredTools = activeStudioTools.filter((tool) => {
-    const matchesCat = selectedCategoryId === 'all' || tool.categoryId === selectedCategoryId;
+  selectToolHandlerRef.current = handleSelectTool;
+  togglePinHandlerRef.current = togglePinTool;
+
+  const handleSelectToolStable = useCallback((tool: StudioTool) => {
+    selectToolHandlerRef.current(tool);
+  }, []);
+
+  const togglePinToolStable = useCallback((toolId: string, e?: React.MouseEvent) => {
+    togglePinHandlerRef.current(toolId, e);
+  }, []);
+
+  const filteredTools = useMemo(() => {
     const q = sidebarQuery.trim().toLowerCase();
-    const matchesQuery =
-      !q ||
-      tool.name.toLowerCase().includes(q) ||
-      tool.shortDesc.toLowerCase().includes(q) ||
-      String(tool.number) === q;
-    return matchesCat && matchesQuery;
-  });
+    return activeStudioTools.filter((tool) => {
+      const matchesCat = selectedCategoryId === 'all' || tool.categoryId === selectedCategoryId;
+      const matchesQuery =
+        !q ||
+        tool.name.toLowerCase().includes(q) ||
+        tool.shortDesc.toLowerCase().includes(q) ||
+        String(tool.number) === q;
+      return matchesCat && matchesQuery;
+    });
+  }, [activeStudioTools, selectedCategoryId, sidebarQuery]);
 
   const isDirectPdfTool =
     activeSection === 'pdf' && DIRECT_INPUT_PDF_TOOL_IDS.has(activeTool.id);
   const isStandaloneImgTool =
     activeSection === 'image' && STANDALONE_IMAGE_TOOL_IDS.has(activeTool.id);
 
-  const allStudioTools = [...PDF_TOOLS, ...IMAGE_TOOLS, ...EXTRA_TOOLS];
-  const pinnedToolsList = pinnedToolIds
-    .map((id) => allStudioTools.find((t) => t.id === id))
-    .filter((t): t is StudioTool => Boolean(t));
+  const allStudioTools = useMemo(() => [...PDF_TOOLS, ...IMAGE_TOOLS, ...EXTRA_TOOLS], []);
+  const allToolsById = useMemo(() => {
+    const map = new Map<string, StudioTool>();
+    for (const t of allStudioTools) map.set(t.id, t);
+    return map;
+  }, [allStudioTools]);
+  const pinnedToolSet = useMemo(() => new Set(pinnedToolIds), [pinnedToolIds]);
+  const pinnedToolsList = useMemo(
+    () =>
+      pinnedToolIds
+        .map((id) => allToolsById.get(id))
+        .filter((t): t is StudioTool => Boolean(t)),
+    [pinnedToolIds, allToolsById]
+  );
 
-  // Render helper for tool list inside both desktop sidebar & mobile drawer
+  // Render helper for tool list inside both desktop sidebar & mobile drawer (backed by React.memo SidebarToolRow)
   const renderToolListItems = () => (
     <>
       {pinnedToolsList.length > 0 && !sidebarQuery.trim() && (
@@ -2975,141 +3278,35 @@ function FileWorksWorkspace() {
               <span>Pinned Favorites ({pinnedToolsList.length})</span>
             </span>
           </div>
-          {pinnedToolsList.map((tool) => {
-            const isSelected = activeTool.id === tool.id && viewMode === 'workbench';
-            const isPulsing = pinPulseToolId === tool.id;
-            return (
-              <div
-                key={`pinned-${tool.id}`}
-                onClick={() => handleSelectTool(tool)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    handleSelectTool(tool);
-                  }
-                }}
-                className={`relative isolate mx-2 my-0.5 rounded-xl px-2.5 py-1.5 transition-colors flex items-center justify-between gap-2 cursor-pointer group z-10 ${
-                  isSelected
-                    ? 'font-bold text-amber-900 dark:text-amber-100'
-                    : 'hover:bg-slate-100/80 dark:hover:bg-slate-800/60 text-slate-800 dark:text-slate-200'
-                }`}
-              >
-                {isSelected && (
-                  <motion.span
-                    layoutId="sidebar-pinned-pill"
-                    transition={{ type: 'spring', stiffness: 450, damping: 34 }}
-                    className="absolute inset-0 rounded-xl liquid-glass-pill-amber -z-10 pointer-events-none"
-                  />
-                )}
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="w-6 h-6 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 font-mono text-[10px] font-bold flex items-center justify-center shrink-0">
-                    {String(tool.number).padStart(2, '0')}
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-[10px] text-amber-700/80 dark:text-amber-400/80 font-mono tabular-nums truncate">
-                      {tool.studio === 'extra' ? 'CALC' : tool.studio.toUpperCase()}
-                    </div>
-                    <div className="text-xs font-semibold truncate">{tool.name}</div>
-                  </div>
-                </div>
-                <motion.button
-                  whileTap={{ scale: 0.84 }}
-                  type="button"
-                  onClick={(e) => togglePinTool(tool.id, e)}
-                  aria-label={`Unpin ${tool.name}`}
-                  className={`p-1 text-amber-500 hover:text-amber-600 rounded-full shrink-0 ${
-                    isPulsing ? 'liquid-bubble-pop' : ''
-                  }`}
-                >
-                  <Star className="w-3.5 h-3.5 fill-amber-400 icon-spring" />
-                </motion.button>
-              </div>
-            );
-          })}
+          {pinnedToolsList.map((tool) => (
+            <SidebarToolRow
+              key={`pinned-${tool.id}`}
+              tool={tool}
+              isSelected={activeTool.id === tool.id && viewMode === 'workbench'}
+              isPinned={true}
+              isPulsing={pinPulseToolId === tool.id}
+              variant="pinned"
+              activeSection={activeSection}
+              onSelect={handleSelectToolStable}
+              onTogglePin={togglePinToolStable}
+            />
+          ))}
         </div>
       )}
 
-      {filteredTools.map((tool) => {
-        const isSelected = activeTool.id === tool.id && viewMode === 'workbench';
-        const isPinned = pinnedToolIds.includes(tool.id);
-        const isPulsing = pinPulseToolId === tool.id;
-        const activeGlass =
-          activeSection === 'pdf'
-            ? 'liquid-glass-pill-blue'
-            : activeSection === 'image'
-            ? 'liquid-glass-pill-indigo'
-            : 'liquid-glass-pill-emerald';
-        return (
-          <div
-            key={tool.id}
-            onClick={() => handleSelectTool(tool)}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                handleSelectTool(tool);
-              }
-            }}
-            className={`relative isolate mx-2 my-0.5 rounded-xl px-2.5 py-2 transition-colors flex items-center justify-between gap-2 cursor-pointer group z-10 ${
-              isSelected
-                ? 'font-bold'
-                : 'hover:bg-slate-100/80 dark:hover:bg-slate-800/60 text-slate-800 dark:text-slate-200'
-            }`}
-          >
-            {isSelected && (
-              <motion.span
-                layoutId="sidebar-active-pill"
-                transition={{ type: 'spring', stiffness: 450, damping: 34 }}
-                className={`absolute inset-0 rounded-xl -z-10 pointer-events-none ${activeGlass}`}
-              />
-            )}
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span
-                className={`w-6 h-6 rounded-full font-mono text-[10px] font-bold flex items-center justify-center shrink-0 transition-colors ${
-                  isSelected
-                    ? activeSection === 'pdf'
-                      ? 'bg-blue-600 text-white shadow-xs'
-                      : activeSection === 'image'
-                      ? 'bg-indigo-600 text-white shadow-xs'
-                      : 'bg-emerald-600 text-white shadow-xs'
-                    : 'bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                {String(tool.number).padStart(2, '0')}
-              </span>
-              <div className="min-w-0">
-                <div className="text-[10px] text-slate-400 dark:text-slate-400 font-mono truncate">
-                  {tool.categoryName}
-                </div>
-                <div className="text-xs font-semibold truncate mt-0.5">{tool.name}</div>
-              </div>
-            </div>
-            <div className="flex items-center gap-1 shrink-0">
-              <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400 uppercase px-1.5 py-0.5 rounded-full bg-slate-100/90 dark:bg-slate-800/80">
-                {tool.studio === 'extra' ? 'LIVE' : `.${tool.outputExt}`}
-              </span>
-              <motion.button
-                whileTap={{ scale: 0.84 }}
-                type="button"
-                onClick={(e) => togglePinTool(tool.id, e)}
-                aria-label={isPinned ? `Unpin ${tool.name}` : `Pin ${tool.name}`}
-                className={`p-1 rounded-full transition-colors ${
-                  isPulsing ? 'liquid-bubble-pop' : ''
-                } ${
-                  isPinned
-                    ? 'text-amber-500 hover:text-amber-600'
-                    : 'text-slate-300 dark:text-slate-600 hover:text-amber-400'
-                }`}
-              >
-                <Star className={`w-3.5 h-3.5 icon-spring ${isPinned ? 'fill-amber-400' : ''}`} />
-              </motion.button>
-            </div>
-          </div>
-        );
-      })}
+      {filteredTools.map((tool) => (
+        <SidebarToolRow
+          key={tool.id}
+          tool={tool}
+          isSelected={activeTool.id === tool.id && viewMode === 'workbench'}
+          isPinned={pinnedToolSet.has(tool.id)}
+          isPulsing={pinPulseToolId === tool.id}
+          variant="catalog"
+          activeSection={activeSection}
+          onSelect={handleSelectToolStable}
+          onTogglePin={togglePinToolStable}
+        />
+      ))}
     </>
   );
 
@@ -3394,17 +3591,15 @@ function FileWorksWorkspace() {
               {[...pinnedToolIds, ...recentToolIds.filter((id) => !pinnedToolIds.includes(id))]
                 .slice(0, 6)
                 .map((qId) => {
-                  const found = [...PDF_TOOLS, ...IMAGE_TOOLS, ...EXTRA_TOOLS].find(
-                    (t) => t.id === qId
-                  );
+                  const found = allToolsById.get(qId);
                   if (!found) return null;
-                  const isPin = pinnedToolIds.includes(found.id);
+                  const isPin = pinnedToolSet.has(found.id);
                   return (
                     <button
                       key={found.id}
                       type="button"
-                      onClick={() => handleSelectTool(found)}
-                      className={`px-2 py-0.5 text-[10px] font-mono rounded-full border whitespace-nowrap shrink-0 flex items-center gap-1 transition-all ${
+                      onClick={() => handleSelectToolStable(found)}
+                      className={`px-2 py-0.5 text-[10px] font-mono rounded-full border whitespace-nowrap shrink-0 flex items-center gap-1 transition-colors ${
                         activeTool.id === found.id
                           ? 'liquid-glass-pill-blue font-bold border-transparent'
                           : 'glass-well text-slate-600 dark:text-slate-300 hover:border-blue-500'
@@ -3533,16 +3728,15 @@ function FileWorksWorkspace() {
           revealStage !== 'done' ? 'radial-reveal-surface ' : ''
         }h-[100dvh] max-h-[100dvh] flex flex-col overflow-hidden max-w-full relative`}
       >
-        {/* Top Live Scroll Progress Hairline (GPU transform-only scaleX) */}
+        {/* Top Live Scroll Progress Hairline (GPU transform-only scaleX via rAF ref) */}
         <div
           aria-hidden="true"
           className="fixed top-0 left-0 right-0 h-[2.5px] z-50 pointer-events-none bg-transparent overflow-hidden"
         >
           <div
-            className="h-full w-full origin-left bg-gradient-to-r from-blue-500 via-indigo-500 to-emerald-500 transition-transform duration-150 ease-out will-change-transform"
-            style={{
-              transform: `scaleX(${Math.max(0, Math.min(1, workbenchScrollProgress / 100))})`,
-            }}
+            ref={scrollProgressBarRef}
+            className="h-full w-full origin-left bg-gradient-to-r from-blue-500 via-indigo-500 to-emerald-500 will-change-transform"
+            style={{ transform: 'scaleX(0)' }}
           />
         </div>
 
@@ -3568,24 +3762,12 @@ function FileWorksWorkspace() {
           key={`hdr-${revealCycle}`}
           initial={{ opacity: 0.45, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.36, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
-          className="mx-2 sm:mx-3 mt-2 sm:mt-2.5 px-2.5 sm:px-3.5 lg:px-4 py-1.5 rounded-2xl glass-panel border shrink-0 z-30"
+          transition={{ duration: 0.32, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+          className="compact-header-bar mx-2 sm:mx-3 mt-2 sm:mt-2.5 px-3 sm:px-3.5 lg:px-4 py-1.5 rounded-2xl glass-panel border shrink-0 z-30"
         >
-          <div className="flex items-center justify-between gap-1.5 sm:gap-2">
-            {/* Left: Mobile Drawer Trigger + Brand-New Animated FileWorks Logo */}
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0">
-              {(activeSection === 'pdf' ||
-                activeSection === 'image' ||
-                activeSection === 'extra') && (
-                <button
-                  type="button"
-                  onClick={() => setIsMobileToolDrawerOpen(true)}
-                  aria-label="Open tool directory drawer"
-                  className="md:hidden p-2 rounded-xl glass-well text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition-colors group shrink-0"
-                >
-                  <Menu className="w-4 h-4 icon-spring" />
-                </button>
-              )}
+          <div className="flex items-center justify-between gap-2">
+            {/* Left: Crisp FileWorks Emblem + Title (Clean single-row Mobile & Desktop anchor) */}
+            <div className="flex items-center gap-2 shrink-0 min-w-0">
               <a
                 ref={topLeftLogoRef}
                 href="#top"
@@ -3598,8 +3780,7 @@ function FileWorksWorkspace() {
                 <span data-reveal-emblem="workspace" className="inline-flex shrink-0">
                   <FileWorksLogo size="sm" />
                 </span>
-                <span className="md:hidden lg:inline">FileWorks</span>
-                <span className="hidden md:inline lg:hidden">FileWorks</span>
+                <span>FileWorks</span>
               </a>
             </div>
 
@@ -3614,70 +3795,52 @@ function FileWorksWorkspace() {
             />
           </nav>
 
-          {/* Right: View Switcher, Alerts, Theme, Quick Search, Settings & User/Guest */}
-          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          {/* Right: Clean Mobile Action Pills (< md: Search + Menu/Profile), Full Toolbar on Tablet/Desktop */}
+          <div className="flex items-center gap-2 md:gap-1.5 shrink-0">
             {(activeSection === 'pdf' ||
               activeSection === 'image' ||
               activeSection === 'extra') && (
-              <>
+              <div className="hidden md:flex items-center gap-0.5 lg:gap-1 p-0.5 glass-well rounded-full relative border border-slate-200/60 dark:border-slate-800/70">
                 <button
                   type="button"
-                  onClick={() =>
-                    setViewMode((vm) => (vm === 'directory' ? 'workbench' : 'directory'))
-                  }
-                  aria-label="Toggle All Tools Catalog"
-                  data-testid="mobile-catalog-toggle"
-                  className={`md:hidden p-2 rounded-full text-xs font-semibold flex items-center gap-1 shrink-0 transition-all tactile-press ${
-                    viewMode === 'directory'
-                      ? 'liquid-glass-pill-blue font-bold'
-                      : 'glass-well text-slate-700 dark:text-slate-200'
+                  onClick={() => setViewMode('workbench')}
+                  className={`relative isolate px-2.5 py-1 text-xs font-semibold rounded-full flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors z-10 group ${
+                    viewMode === 'workbench'
+                      ? 'text-slate-900 dark:text-white'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  <Grid className="w-3.5 h-3.5 icon-spring" />
+                  {viewMode === 'workbench' && (
+                    <motion.span
+                      layoutId="view-mode-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.85 }}
+                      className="absolute inset-0 liquid-glass-pill-neutral rounded-full -z-10 pointer-events-none"
+                    />
+                  )}
+                  <Sliders className="w-3 h-3 icon-spring" />
+                  <span className="hidden lg:inline">Workbench</span>
                 </button>
-
-                <div className="hidden md:flex items-center gap-0.5 lg:gap-1 p-0.5 glass-well rounded-full relative border border-slate-200/60 dark:border-slate-800/70">
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('workbench')}
-                    className={`relative isolate px-2.5 py-1 text-xs font-semibold rounded-full flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors z-10 group ${
-                      viewMode === 'workbench'
-                        ? 'text-slate-900 dark:text-white'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    {viewMode === 'workbench' && (
-                      <motion.span
-                        layoutId="view-mode-pill"
-                        transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.85 }}
-                        className="absolute inset-0 liquid-glass-pill-neutral rounded-full -z-10 pointer-events-none"
-                      />
-                    )}
-                    <Sliders className="w-3 h-3 icon-spring" />
-                    <span className="hidden lg:inline">Workbench</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('directory')}
-                    data-testid="header-all-tools-button"
-                    className={`relative isolate px-2.5 py-1 text-xs font-semibold rounded-full flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors z-10 group ${
-                      viewMode === 'directory'
-                        ? 'text-slate-900 dark:text-white'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    {viewMode === 'directory' && (
-                      <motion.span
-                        layoutId="view-mode-pill"
-                        transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.85 }}
-                        className="absolute inset-0 liquid-glass-pill-neutral rounded-full -z-10 pointer-events-none"
-                      />
-                    )}
-                    <Grid className="w-3 h-3 icon-spring" />
-                    <span className="hidden lg:inline">All Tools</span>
-                  </button>
-                </div>
-              </>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('directory')}
+                  data-testid="header-all-tools-button"
+                  className={`relative isolate px-2.5 py-1 text-xs font-semibold rounded-full flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors z-10 group ${
+                    viewMode === 'directory'
+                      ? 'text-slate-900 dark:text-white'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {viewMode === 'directory' && (
+                    <motion.span
+                      layoutId="view-mode-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.85 }}
+                      className="absolute inset-0 liquid-glass-pill-neutral rounded-full -z-10 pointer-events-none"
+                    />
+                  )}
+                  <Grid className="w-3 h-3 icon-spring" />
+                  <span className="hidden lg:inline">All Tools</span>
+                </button>
+              </div>
             )}
 
             <button
@@ -3694,7 +3857,7 @@ function FileWorksWorkspace() {
                   : 'Enable Completion Alerts for PDF, Image & Pipeline jobs'
               }
               data-testid="toggle-completion-alerts-button"
-              className={`hidden xl:flex p-1.5 sm:px-2.5 sm:py-1.5 text-xs font-semibold rounded-full items-center gap-1.5 transition-all whitespace-nowrap shrink-0 group ${
+              className={`hidden xl:flex p-1.5 sm:px-2.5 sm:py-1.5 text-xs font-semibold rounded-full items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 group ${
                 completionAlertsEnabled
                   ? 'liquid-glass-pill-emerald'
                   : 'glass-well text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800'
@@ -3719,7 +3882,7 @@ function FileWorksWorkspace() {
               aria-label={`Studio Theme: ${themeMode} (click to switch Light / Dark / System)`}
               title={`Theme: ${themeMode.toUpperCase()} — click to cycle Light / Dark / System`}
               data-testid="header-theme-toggle"
-              className="hidden sm:flex p-1.5 lg:px-2.5 lg:py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 glass-well hover:bg-white dark:hover:bg-slate-800 rounded-full items-center gap-1.5 transition-all whitespace-nowrap shrink-0 group"
+              className="hidden md:flex p-1.5 lg:px-2.5 lg:py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 glass-well hover:bg-white dark:hover:bg-slate-800 rounded-full items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 group"
             >
               {themeMode === 'system' ? (
                 <Monitor className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 icon-spring" />
@@ -3773,7 +3936,9 @@ function FileWorksWorkspace() {
               aria-label="Open Studio Settings"
               title="Open Studio Settings"
               data-testid="open-settings-button"
-              className="p-2 lg:px-2.5 lg:py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 glass-well hover:bg-white dark:hover:bg-slate-800 rounded-full flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 tactile-press group"
+              className={`${
+                isGuest ? 'flex' : 'hidden md:flex'
+              } p-2 lg:px-2.5 lg:py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 glass-well hover:bg-white dark:hover:bg-slate-800 rounded-full items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 tactile-press group`}
             >
               <Settings
                 className={`w-3.5 h-3.5 text-blue-600 dark:text-blue-400 ${
@@ -3809,9 +3974,10 @@ function FileWorksWorkspace() {
                   onClick={() => setIsUserMenuOpen((prev) => !prev)}
                   aria-label="Open account menu"
                   data-testid="user-profile-menu-button"
-                  className="p-1 sm:px-2 sm:py-1 glass-well hover:bg-white dark:hover:bg-slate-800 rounded-xl flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 transition-all shrink-0 tactile-press group"
+                  className="p-1 pr-2 md:pr-1 sm:px-2 sm:py-1 glass-well hover:bg-white dark:hover:bg-slate-800 rounded-full flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 transition-colors shrink-0 tactile-press group"
                 >
                   <UserAvatarBadge user={user} isGuest={isGuest} size="xs" />
+                  <Menu className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 md:hidden" />
                   <span className="hidden xl:inline max-w-[96px] 2xl:max-w-[140px] truncate">
                     {user?.displayName || user?.email}
                   </span>
@@ -3865,6 +4031,34 @@ function FileWorksWorkspace() {
                           <div className="text-slate-400">Outputs</div>
                         </div>
                       </div>
+                      {(activeSection === 'pdf' ||
+                        activeSection === 'image' ||
+                        activeSection === 'extra') && (
+                        <div className="md:hidden grid grid-cols-2 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsUserMenuOpen(false);
+                              setIsMobileToolDrawerOpen(true);
+                            }}
+                            className="py-1.5 px-2.5 glass-well hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium rounded-xl text-[11px] flex items-center justify-center gap-1 transition-colors"
+                          >
+                            <Menu className="w-3 h-3 text-blue-500" />
+                            <span>Tools ({activeStudioTools.length})</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsUserMenuOpen(false);
+                              setViewMode((vm) => (vm === 'directory' ? 'workbench' : 'directory'));
+                            }}
+                            className="py-1.5 px-2.5 glass-well hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium rounded-xl text-[11px] flex items-center justify-center gap-1 transition-colors"
+                          >
+                            <Grid className="w-3 h-3 text-indigo-500" />
+                            <span>{viewMode === 'directory' ? 'Workbench' : 'All Tools'}</span>
+                          </button>
+                        </div>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
@@ -3970,7 +4164,7 @@ function FileWorksWorkspace() {
                 transition={{ duration: 0.2 }}
                 onWheel={(e) => e.stopPropagation()}
                 onTouchMove={(e) => e.preventDefault()}
-                className="fixed inset-0 bg-slate-950/65 backdrop-blur-sm scroll-lock-backdrop"
+                className="fixed inset-0 bg-slate-950/70 scroll-lock-backdrop"
                 onClick={() => setIsMobileToolDrawerOpen(false)}
               />
               <motion.aside
@@ -3987,8 +4181,19 @@ function FileWorksWorkspace() {
           )}
       </AnimatePresence>
 
-      {/* Main Content Area (Strictly Locked Within 100dvh Viewport; Children Scroll Independently) */}
-      <main className="flex-1 min-h-0 flex flex-col min-w-0 max-w-full overflow-hidden">
+      {/* Main Content Area (Strictly Locked Within 100dvh Viewport; 1:1 Horizontal Section Swipe Gesture) */}
+      <main
+        data-testid="workspace-swipe-main"
+        onTouchStart={handleMainTouchStart}
+        onTouchMove={handleMainTouchMove}
+        onTouchEnd={handleMainTouchEnd}
+        onTouchCancel={handleMainTouchEnd}
+        className="flex-1 min-h-0 flex flex-col min-w-0 max-w-full overflow-hidden"
+      >
+        <div
+          ref={swipeStageRef}
+          className="swipe-workspace-stage flex-1 min-h-0 flex flex-col min-w-0 max-w-full overflow-hidden"
+        >
         {activeSection === 'pipelines' ? (
           <div
             ref={mainCenterScrollRef}
@@ -4307,8 +4512,8 @@ function FileWorksWorkspace() {
                   activeToolId={activeTool.id}
                   pinnedToolIds={pinnedToolIds}
                   recentToolIds={recentToolIds}
-                  onSelectTool={handleSelectTool}
-                  onTogglePinTool={togglePinTool}
+                  onSelectTool={handleSelectToolStable}
+                  onTogglePinTool={togglePinToolStable}
                 />
               </motion.div>
             ) : activeSection === 'extra' ? (
@@ -4473,7 +4678,7 @@ function FileWorksWorkspace() {
                 <div
                   ref={mainCenterScrollRef}
                   onScroll={handlePaneScroll}
-                  className={`flex-1 min-h-0 flex flex-col overflow-y-auto overscroll-contain pb-24 md:pb-0 md:overflow-hidden md:grid md:grid-rows-[auto_minmax(0,1fr)] ${
+                  className={`workbench-split-grid flex-1 min-h-0 flex flex-col overflow-y-auto overscroll-contain pb-24 md:pb-0 md:overflow-hidden md:grid md:grid-rows-[auto_minmax(0,1fr)] ${
                     isWideCanvasRatio
                       ? 'md:grid-cols-[minmax(0,1fr)_265px] lg:grid-cols-[minmax(0,1fr)_290px]'
                       : 'md:grid-cols-[minmax(0,1fr)_290px] lg:grid-cols-[minmax(0,1fr)_355px]'
@@ -4622,7 +4827,7 @@ function FileWorksWorkspace() {
                 <div
                   className={`${
                     inToolViewTab === 'output' ? 'hidden md:block' : ''
-                  } order-1 md:col-start-1 md:row-start-1 md:max-h-[44%] md:independent-scroll p-3 sm:p-4 pb-2 space-y-3 min-w-0`}
+                  } workbench-split-top order-1 md:col-start-1 md:row-start-1 md:max-h-[44%] md:independent-scroll p-3 sm:p-4 pb-2 space-y-3 min-w-0`}
                 >
                   {/* Elevated Animated Tablet & Desktop Tool Hero Card */}
                   <motion.div
@@ -5106,7 +5311,7 @@ function FileWorksWorkspace() {
                   aria-label="Tool parameter inspector"
                   className={`${
                     inToolViewTab !== 'settings' ? 'hidden md:flex' : 'flex'
-                  } order-2 md:order-none md:col-start-2 md:row-start-1 md:row-span-2 mx-3 mb-3 md:my-2.5 md:mr-3 md:ml-0 md:min-h-0 md:overflow-hidden rounded-2xl glass-panel border p-3.5 sm:p-4 flex-col justify-between gap-3 min-w-0 shrink-0 transition-shadow ${
+                  } workbench-split-pane order-2 md:order-none md:col-start-2 md:row-start-1 md:row-span-2 mx-3 mb-3 md:my-2.5 md:mr-3 md:ml-0 md:min-h-0 md:overflow-hidden rounded-2xl glass-panel border p-3.5 sm:p-4 flex-col justify-between gap-3 min-w-0 shrink-0 ${
                     inToolViewTab === 'settings'
                       ? activeSection === 'pdf'
                         ? 'md:ring-1 md:ring-blue-500/30'
@@ -5695,7 +5900,7 @@ function FileWorksWorkspace() {
                   onScroll={handlePaneScroll}
                   className={`${
                     inToolViewTab === 'settings' ? 'hidden md:block' : ''
-                  } order-3 md:col-start-1 md:row-start-2 md:h-full md:independent-scroll px-3 sm:px-4 pb-3 pt-1 sm:pt-2 space-y-3 min-w-0`}
+                  } workbench-split-pane order-3 md:col-start-1 md:row-start-2 md:h-full md:independent-scroll px-3 sm:px-4 pb-3 pt-1 sm:pt-2 space-y-3 min-w-0`}
                 >
                   <div
                     className={`min-h-[250px] sm:min-h-[280px] bg-checkerboard glass-card glass-specular rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between relative overflow-hidden transition-shadow ${
@@ -6697,61 +6902,8 @@ function FileWorksWorkspace() {
             )}
           </div>
         )}
+        </div>
       </main>
-
-      {/* Minimal Compact Desktop Footer (zero dead space on mobile/desktop) */}
-      <footer className="hidden md:flex shrink-0 px-4 py-1.5 glass-panel border-t items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-        <div className="truncate">
-          FileWorks — {TOTAL_TOOLS_COUNT} Tools ({PDF_TOOLS.length} PDF · {IMAGE_TOOLS.length} Image · {EXTRA_TOOLS.length} Calc) · 100% On-Device
-        </div>
-        <div className="flex flex-wrap items-center justify-center gap-2.5 font-mono tabular-nums shrink-0">
-          <button
-            type="button"
-            onClick={() => handleDownloadApk(false)}
-            data-testid="footer-download-apk-button"
-            className="hover:text-emerald-600 dark:hover:text-emerald-400 flex items-center gap-1 group"
-          >
-            <Smartphone className="w-3 h-3 text-emerald-500 icon-spring" />
-            <span>{apkChecking ? 'Checking APK...' : 'Download APK'}</span>
-          </button>
-          <span aria-hidden="true">·</span>
-          <button
-            type="button"
-            onClick={() => setIsSettingsOpen(true)}
-            className="hover:text-blue-600 dark:hover:text-blue-400 flex items-center gap-1 group"
-          >
-            <Settings className="w-3 h-3 icon-gear-spin" />
-            <span>Settings</span>
-          </button>
-          <span aria-hidden="true">·</span>
-          <button
-            type="button"
-            onClick={() => setIsShortcutsOpen(true)}
-            className="hover:text-blue-600 dark:hover:text-blue-400 flex items-center gap-1 group"
-          >
-            <Keyboard className="w-3 h-3 icon-spring" />
-            <span>Shortcuts (?)</span>
-          </button>
-          <span aria-hidden="true">·</span>
-          <span>{importedHistory.length} Imported</span>
-          <span aria-hidden="true">·</span>
-          <span>{completedOutputs.length} Completed</span>
-          <span aria-hidden="true">·</span>
-          <a
-            href="./privacy.html"
-            className="hover:text-blue-600 dark:hover:text-blue-400 hover:underline transition-colors"
-          >
-            Privacy
-          </a>
-          <span aria-hidden="true">·</span>
-          <a
-            href="./terms.html"
-            className="hover:text-blue-600 dark:hover:text-blue-400 hover:underline transition-colors"
-          >
-            Terms
-          </a>
-        </div>
-      </footer>
 
       {/* Global Cmd+K Command Palette & Quick Studio Actions */}
       <Suspense fallback={null}>
@@ -6777,7 +6929,7 @@ function FileWorksWorkspace() {
             onWheel={(e) => e.stopPropagation()}
             onTouchMove={(e) => e.preventDefault()}
             onClick={() => setIsShortcutsOpen(false)}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-[2px] scroll-lock-backdrop"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 scroll-lock-backdrop"
             role="dialog"
             aria-modal="true"
             aria-label="Keyboard Shortcuts Cheat-Sheet"
@@ -6831,10 +6983,10 @@ function FileWorksWorkspace() {
         )}
       </AnimatePresence>
 
-      {/* Primary Target #8: Non-Blocking Liquid Glass Name-Pill Toast Stack (Top-Center so it never overlaps docks or drawers) */}
+      {/* Primary Target #8: Non-Blocking Liquid Glass Name-Pill Toast Stack (Safely cleared from top User Menu & mobile bottom dock) */}
       <div
         aria-live="polite"
-        className="fixed top-[62px] sm:top-[68px] left-1/2 -translate-x-1/2 z-[70] flex flex-col items-center gap-2 max-w-md w-[calc(100vw-1.5rem)] pointer-events-none"
+        className="fixed bottom-[78px] md:bottom-5 left-1/2 -translate-x-1/2 z-[70] flex flex-col items-center gap-2 max-w-md w-[calc(100vw-1.5rem)] pointer-events-none"
       >
         <AnimatePresence>
           {toasts.map((t) => (
@@ -6884,7 +7036,7 @@ function FileWorksWorkspace() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-50 flex flex-col bg-slate-950/92 backdrop-blur-md text-slate-100"
+            className="fixed inset-0 z-50 flex flex-col bg-slate-950/95 text-slate-100"
             role="dialog"
             aria-modal="true"
             aria-label="In-App Full-Screen PDF Viewer"
@@ -6894,7 +7046,7 @@ function FileWorksWorkspace() {
               initial={{ opacity: 0, y: -12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-              className="px-3.5 sm:px-5 py-2.5 bg-slate-900/90 backdrop-blur-xl border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2.5"
+              className="px-3.5 sm:px-5 py-2.5 bg-slate-900/95 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2.5"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <AnimatedCircularIcon icon={FileText} tone="blue" size="sm" />
@@ -6931,7 +7083,7 @@ function FileWorksWorkspace() {
                           <motion.span
                             layoutId="pdf-modal-tab-pill"
                             transition={{ type: 'spring', stiffness: 450, damping: 32 }}
-                            className="absolute inset-0 rounded-full bg-blue-600/85 border border-blue-400/50 backdrop-blur-md shadow-sm -z-10 pointer-events-none"
+                            className="absolute inset-0 rounded-full bg-blue-600/85 border border-blue-400/50 shadow-sm -z-10 pointer-events-none"
                           />
                         )}
                         {mTab.label}
@@ -7092,7 +7244,7 @@ function FileWorksWorkspace() {
             onWheel={(e) => e.stopPropagation()}
             onTouchMove={(e) => e.preventDefault()}
             onClick={() => setAssetPreviewModal(null)}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md scroll-lock-backdrop"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/78 scroll-lock-backdrop"
             role="dialog"
             aria-modal="true"
             aria-label="Output Asset Preview"
@@ -7249,7 +7401,7 @@ function FileWorksWorkspace() {
               transition={{ duration: 0.18 }}
               onWheel={(e) => e.stopPropagation()}
               onTouchMove={(e) => e.preventDefault()}
-              className="fixed inset-0 bg-slate-950/65 backdrop-blur-sm scroll-lock-backdrop"
+              className="fixed inset-0 bg-slate-950/70 scroll-lock-backdrop"
               onClick={() => setIsMobileInspectorSheetOpen(false)}
             />
             <motion.div
@@ -7483,6 +7635,14 @@ function FileWorksWorkspace() {
       {/* Extended Target #10: Compact PWA Install & SW Update Floating Liquid Glass Name Pills */}
       <AnimatePresence>
         {!isSettingsOpen &&
+        !isUserMenuOpen &&
+        !isSearchOpen &&
+        !isSmartDropOpen &&
+        !isShortcutsOpen &&
+        !isScratchpadOpen &&
+        !isApkFallbackOpen &&
+        !pdfViewerModal &&
+        !assetPreviewModal &&
         !isMobileToolDrawerOpen &&
         !isMobileInspectorSheetOpen &&
         !isGuestAuthModalOpen &&
@@ -7516,6 +7676,14 @@ function FileWorksWorkspace() {
           </motion.div>
         ) : (
           !isSettingsOpen &&
+          !isUserMenuOpen &&
+          !isSearchOpen &&
+          !isSmartDropOpen &&
+          !isShortcutsOpen &&
+          !isScratchpadOpen &&
+          !isApkFallbackOpen &&
+          !pdfViewerModal &&
+          !assetPreviewModal &&
           !isMobileToolDrawerOpen &&
           !isMobileInspectorSheetOpen &&
           !isGuestAuthModalOpen &&

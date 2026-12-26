@@ -22,14 +22,17 @@ import {
   Clock,
   Star,
   Cpu,
+  BookOpen,
+  ChevronDown,
+  FileText,
 } from 'lucide-react';
 import type { StudioAuthUser } from '../contexts/AuthContext';
 import type { StudioPlatformMode, ThemeMode } from '../utils/platformRuntime';
 
 /**
- * Brand-New Flagship Animated FileWorks Emblem SVG
- * Sculpted non-letter geometric interlocking prism chevrons + chamfered folio depth + emerald-sky core.
- * Harmonized strictly to FileWorks' obsidian-cobalt, sky, indigo, and emerald theme palette.
+ * Flagship FileWorks App Icon Component
+ * Uses the attached stacked-sheet FileWorks emblem asset at crisp vector-scaled proportions
+ * with GPU-only transform/opacity spring entrance, hover lift, tap press, and loading pulse.
  */
 export const FileWorksLogo: React.FC<{
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
@@ -37,204 +40,40 @@ export const FileWorksLogo: React.FC<{
   isLoading?: boolean;
   className?: string;
 }> = ({ size = 'sm', animateEntrance = false, isLoading = false, className = '' }) => {
-  const uid = useId().replace(/:/g, '');
   const dims =
     size === 'xl'
-      ? 'w-14 h-14 rounded-[18px]'
+      ? 'w-14 h-14 rounded-[16px]'
       : size === 'lg'
-      ? 'w-12 h-12 rounded-2xl'
+      ? 'w-12 h-12 rounded-[14px]'
       : size === 'md'
-      ? 'w-10 h-10 rounded-[13px]'
+      ? 'w-10 h-10 rounded-[12px]'
       : size === 'xs'
-      ? 'w-6 h-6 rounded-lg'
-      : 'w-8 h-8 rounded-xl';
+      ? 'w-6 h-6 rounded-[7px]'
+      : 'w-8 h-8 rounded-[10px]';
 
   return (
     <motion.span
-      initial={animateEntrance ? { opacity: 0, scale: 0.78, y: 6 } : false}
+      initial={animateEntrance ? { opacity: 0, scale: 0.82 } : false}
       animate={
         isLoading
-          ? { opacity: 1, scale: [1, 1.055, 1], y: 0 }
-          : { opacity: 1, scale: 1, y: 0 }
+          ? { opacity: 1, scale: [1, 1.06, 1] }
+          : { opacity: 1, scale: 1 }
       }
       transition={
         isLoading
-          ? { repeat: Infinity, duration: 1.6, ease: 'easeInOut' }
-          : { type: 'spring', stiffness: 420, damping: 26 }
+          ? { repeat: Infinity, duration: 1.4, ease: 'easeInOut' }
+          : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }
       }
       whileHover={{ scale: 1.05 }}
       whileTap={{ scale: 0.94 }}
-      className={`relative isolate ${dims} inline-flex items-center justify-center shrink-0 overflow-hidden shadow-sm ring-1 ring-blue-500/25 dark:ring-blue-400/25 select-none group ${className}`}
+      className={`relative isolate ${dims} inline-flex items-center justify-center shrink-0 overflow-hidden shadow-sm ring-1 ring-slate-900/15 dark:ring-white/15 bg-[#070B18] select-none ${className}`}
     >
-      <svg
-        viewBox="0 0 48 48"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className="w-full h-full pointer-events-none"
-        aria-label="FileWorks Logo"
-      >
-        <defs>
-          <linearGradient id={`fw-bg-${uid}`} x1="3" y1="3" x2="45" y2="45" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#070D1D" />
-            <stop offset="52%" stopColor="#172E6E" />
-            <stop offset="100%" stopColor="#3730A3" />
-          </linearGradient>
-          <radialGradient
-            id={`fw-glow-${uid}`}
-            cx="0"
-            cy="0"
-            r="1"
-            gradientUnits="userSpaceOnUse"
-            gradientTransform="translate(14 10) rotate(48) scale(39)"
-          >
-            <stop offset="0%" stopColor="#60A5FA" stopOpacity="0.54" />
-            <stop offset="54%" stopColor="#4F46E5" stopOpacity="0.16" />
-            <stop offset="100%" stopColor="#070D1D" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient
-            id={`fw-em-glow-${uid}`}
-            cx="0"
-            cy="0"
-            r="1"
-            gradientUnits="userSpaceOnUse"
-            gradientTransform="translate(33 35) rotate(45) scale(23)"
-          >
-            <stop offset="0%" stopColor="#10B981" stopOpacity="0.25" />
-            <stop offset="100%" stopColor="#10B981" stopOpacity="0" />
-          </radialGradient>
-          <linearGradient id={`fw-rim-${uid}`} x1="5" y1="3" x2="43" y2="45" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.82" />
-            <stop offset="46%" stopColor="#93C5FD" stopOpacity="0.32" />
-            <stop offset="100%" stopColor="#818CF8" stopOpacity="0.60" />
-          </linearGradient>
-          <linearGradient id={`fw-top-sheen-${uid}`} x1="10" y1="4" x2="38" y2="4" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0" />
-            <stop offset="50%" stopColor="#FFFFFF" stopOpacity="0.52" />
-            <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
-          </linearGradient>
-          <linearGradient id={`fw-blade-a-${uid}`} x1="12" y1="10" x2="31" y2="25" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#FFFFFF" />
-            <stop offset="68%" stopColor="#E0F2FE" />
-            <stop offset="100%" stopColor="#BAE6FD" />
-          </linearGradient>
-          <linearGradient id={`fw-blade-b-${uid}`} x1="16" y1="23" x2="36" y2="39" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#93C5FD" />
-            <stop offset="58%" stopColor="#38BDF8" />
-            <stop offset="100%" stopColor="#6366F1" />
-          </linearGradient>
-          <linearGradient id={`fw-core-${uid}`} x1="20" y1="20" x2="28" y2="28" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#34D399" />
-            <stop offset="52%" stopColor="#38BDF8" />
-            <stop offset="100%" stopColor="#FFFFFF" />
-          </linearGradient>
-        </defs>
-
-        <rect x="1.75" y="1.75" width="44.5" height="44.5" rx="12.5" fill={`url(#fw-bg-${uid})`} />
-        <rect x="1.75" y="1.75" width="44.5" height="44.5" rx="12.5" fill={`url(#fw-glow-${uid})`} />
-        <rect x="1.75" y="1.75" width="44.5" height="44.5" rx="12.5" fill={`url(#fw-em-glow-${uid})`} />
-
-        <motion.rect
-          x="1.75"
-          y="1.75"
-          width="44.5"
-          height="44.5"
-          rx="12.5"
-          stroke={`url(#fw-rim-${uid})`}
-          strokeWidth="1.35"
-          initial={animateEntrance ? { pathLength: 0, opacity: 0.4 } : false}
-          animate={{ pathLength: 1, opacity: 1 }}
-          transition={{ duration: 0.72, ease: [0.22, 1, 0.36, 1] }}
-        />
-
-        {/* Architectural Chamfered Folio Glass Plane (Top-Right Fold Bevel, Zero Letters) */}
-        <motion.g
-          style={{ transformOrigin: '24px 24px' }}
-          initial={animateEntrance ? { scale: 0.84, opacity: 0 } : false}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ duration: 0.4, delay: animateEntrance ? 0.08 : 0 }}
-        >
-          <path
-            d="M 15.8 11.2 H 29.8 L 36.8 18.2 V 32.2 C 36.8 34.74 34.74 36.8 32.2 36.8 H 15.8 C 13.26 36.8 11.2 34.74 11.2 32.2 V 15.8 C 11.2 13.26 13.26 11.2 15.8 11.2 Z"
-            fill="#93C5FD"
-            fillOpacity="0.11"
-            stroke="#BAE6FD"
-            strokeOpacity="0.26"
-            strokeWidth="0.9"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M 29.8 11.2 V 15.8 C 29.8 17.12 30.88 18.2 32.2 18.2 H 36.8"
-            stroke="#BAE6FD"
-            strokeOpacity="0.34"
-            strokeWidth="0.85"
-            strokeLinejoin="round"
-          />
-        </motion.g>
-
-        {/* Upper-Left Luminous Prism Chevron (Zero Letters) */}
-        <motion.path
-          d="M 24 9.0 L 32.2 17.2 L 28.0 21.4 L 24 17.4 L 15.6 25.8 L 11.4 21.6 Z"
-          fill={`url(#fw-blade-a-${uid})`}
-          stroke="#FFFFFF"
-          strokeOpacity="0.44"
-          strokeWidth="0.4"
-          strokeLinejoin="round"
-          className="transition-transform duration-300 group-hover:-translate-x-[0.65px] group-hover:-translate-y-[0.65px]"
-          initial={animateEntrance ? { opacity: 0, x: -3.5, y: -3.5 } : false}
-          animate={{ opacity: 1, x: 0, y: 0 }}
-          transition={{ type: 'spring', stiffness: 400, damping: 26, delay: animateEntrance ? 0.14 : 0 }}
-        />
-
-        {/* Lower-Right Kinetic Sky-Indigo Prism Chevron */}
-        <motion.path
-          d="M 24 39.0 L 15.8 30.8 L 20.0 26.6 L 24 30.6 L 32.4 22.2 L 36.6 26.4 Z"
-          fill={`url(#fw-blade-b-${uid})`}
-          stroke="#E0F2FE"
-          strokeOpacity="0.32"
-          strokeWidth="0.4"
-          strokeLinejoin="round"
-          className="transition-transform duration-300 group-hover:translate-x-[0.65px] group-hover:translate-y-[0.65px]"
-          initial={animateEntrance ? { opacity: 0, x: 3.5, y: 3.5 } : false}
-          animate={{ opacity: 1, x: 0, y: 0 }}
-          transition={{ type: 'spring', stiffness: 400, damping: 26, delay: animateEntrance ? 0.2 : 0 }}
-        />
-
-        {/* Center Faceted Optical Core Diamond */}
-        <motion.path
-          d="M 24 19.6 L 28.4 24 L 24 28.4 L 19.6 24 Z"
-          fill={`url(#fw-core-${uid})`}
-          stroke="#FFFFFF"
-          strokeOpacity="0.7"
-          strokeWidth="0.45"
-          strokeLinejoin="round"
-          style={{ transformOrigin: '24px 24px' }}
-          className="transition-transform duration-500 ease-out group-hover:rotate-90"
-          initial={animateEntrance ? { scale: 0.25, rotate: -45, opacity: 0 } : false}
-          animate={
-            isLoading
-              ? { scale: [1, 1.18, 1], opacity: [0.88, 1, 0.88], rotate: [0, 90, 180] }
-              : { scale: 1, rotate: 0, opacity: 1 }
-          }
-          transition={
-            isLoading
-              ? { repeat: Infinity, duration: 1.9, ease: 'easeInOut' }
-              : { type: 'spring', stiffness: 460, damping: 22, delay: animateEntrance ? 0.28 : 0 }
-          }
-        />
-
-        {/* Curved Upper Specular Liquid Glass Rim Highlight */}
-        <path
-          d="M 9.5 6.8 C 11.0 4.6 13.4 3.5 16.8 3.5 H 31.2 C 34.6 3.5 37.0 4.6 38.5 6.8"
-          stroke={`url(#fw-top-sheen-${uid})`}
-          strokeWidth="1.05"
-          strokeLinecap="round"
-        />
-      </svg>
-
-      {/* Subtle Periodic Liquid Glass Sheen Sweep */}
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-white/25 to-transparent -translate-x-full animate-[shimmer-sweep_5.5s_ease-in-out_infinite] group-hover:animate-[shimmer-sweep_0.85s_ease-out]"
+      <img
+        src="./assets/fileworks-logo.png"
+        alt="FileWorks"
+        draggable={false}
+        decoding="async"
+        className="w-full h-full object-cover pointer-events-none select-none"
       />
     </motion.span>
   );
@@ -390,6 +229,7 @@ export const LiquidGlassDock = <T extends string>({
 }) => {
   const dockRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const tooltipRef = useRef<HTMLDivElement | null>(null);
   const touchStartXRef = useRef<number | null>(null);
   const isScrubbingRef = useRef<boolean>(false);
   const desktopOriginXRef = useRef<number | null>(null);
@@ -401,13 +241,19 @@ export const LiquidGlassDock = <T extends string>({
   const rafPendingRef = useRef<number | null>(null);
   const pendingClientXRef = useRef<number | null>(null);
   const idleHideTimerRef = useRef<number | null>(null);
+  const hoveredIdRef = useRef<T | null>(null);
+  const tooltipLeftRef = useRef<number>(0);
 
-  const [waveState, setWaveState] = useState<{
-    pointerX: number;
-    hoveredId: T;
-    tooltipX: number;
-    dockWidth: number;
-  } | null>(null);
+  const [scrubHoveredId, setScrubHoveredId] = useState<T | null>(null);
+
+  const resetDomWaveTransforms = () => {
+    tabs.forEach((tab) => {
+      const btn = itemRefs.current[tab.id];
+      if (btn) {
+        btn.style.transform = '';
+      }
+    });
+  };
 
   const clearWaveAndTooltip = () => {
     if (rafPendingRef.current !== null) {
@@ -424,7 +270,9 @@ export const LiquidGlassDock = <T extends string>({
     crossedIdsRef.current.clear();
     scrubActiveRef.current = false;
     isScrubbingRef.current = false;
-    setWaveState(null);
+    hoveredIdRef.current = null;
+    resetDomWaveTransforms();
+    setScrubHoveredId(null);
   };
 
   useEffect(() => {
@@ -434,31 +282,7 @@ export const LiquidGlassDock = <T extends string>({
     };
   }, []);
 
-  const scheduleWaveUpdate = (clientX: number) => {
-    pendingClientXRef.current = clientX;
-    if (rafPendingRef.current !== null) return;
-    rafPendingRef.current = window.requestAnimationFrame(() => {
-      rafPendingRef.current = null;
-      const cx = pendingClientXRef.current;
-      if (cx === null || (!scrubActiveRef.current && !isScrubbingRef.current)) return;
-      const next = computeWaveFromClientX(cx);
-      if (next) {
-        setWaveState((prev) => {
-          if (
-            prev &&
-            prev.hoveredId === next.hoveredId &&
-            Math.abs(prev.tooltipX - next.tooltipX) < 3 &&
-            Math.abs(prev.pointerX - next.pointerX) < 3
-          ) {
-            return prev;
-          }
-          return next;
-        });
-      }
-    });
-  };
-
-  const computeWaveFromClientX = (clientX: number) => {
+  const findHoveredTabAtClientX = (clientX: number) => {
     const dockEl = dockRef.current;
     if (!dockEl) return null;
     const dockRect = dockEl.getBoundingClientRect();
@@ -468,47 +292,68 @@ export const LiquidGlassDock = <T extends string>({
     let minDist = Infinity;
     let closestCenterX = relX;
 
-    tabs.forEach((tab) => {
+    for (let i = 0; i < tabs.length; i++) {
+      const tab = tabs[i];
       const btn = itemRefs.current[tab.id];
-      if (!btn) return;
-      const r = btn.getBoundingClientRect();
-      const center = r.left - dockRect.left + r.width / 2;
+      if (!btn) continue;
+      const center = btn.offsetLeft + btn.offsetWidth / 2;
       const d = Math.abs(relX - center);
       if (d < minDist) {
         minDist = d;
         closestId = tab.id;
         closestCenterX = center;
       }
-    });
+    }
 
     const edgePad = mode === 'mobile' ? 66 : 64;
     const clampedTooltipX = Math.max(edgePad, Math.min(dockRect.width - edgePad, closestCenterX));
-    return {
-      pointerX: relX,
-      hoveredId: closestId,
-      tooltipX: clampedTooltipX,
-      dockWidth: dockRect.width,
-    };
+    return { relX, closestId, clampedTooltipX };
   };
 
-  const getScrubMetrics = (tabId: T) => {
-    if (!waveState || !dockRef.current) return { scale: 1, liftY: 0 };
-    const btn = itemRefs.current[tabId];
-    if (!btn) return { scale: 1, liftY: 0 };
-    const dockRect = dockRef.current.getBoundingClientRect();
-    const btnRect = btn.getBoundingClientRect();
-    const center = btnRect.left - dockRect.left + btnRect.width / 2;
-    const dist = Math.abs(waveState.pointerX - center);
+  const applyWaveToDomFromClientX = (clientX: number) => {
+    const res = findHoveredTabAtClientX(clientX);
+    if (!res) return;
     const radius = mode === 'mobile' ? 112 : 124;
-    if (dist >= radius) return { scale: 1, liftY: 0 };
-    const w = Math.pow(Math.cos((dist / radius) * (Math.PI / 2)), 2);
-    return {
-      scale: 1 + (mode === 'mobile' ? 0.3 : 0.14) * w,
-      liftY: (mode === 'mobile' ? -6 : -2.5) * w,
-    };
+    const maxLift = mode === 'mobile' ? -6 : -2.5;
+    const maxScaleDelta = mode === 'mobile' ? 0.28 : 0.14;
+
+    for (let i = 0; i < tabs.length; i++) {
+      const btn = itemRefs.current[tabs[i].id];
+      if (!btn) continue;
+      const center = btn.offsetLeft + btn.offsetWidth / 2;
+      const dist = Math.abs(res.relX - center);
+      if (dist >= radius) {
+        if (btn.style.transform) btn.style.transform = '';
+      } else {
+        const w = Math.pow(Math.cos((dist / radius) * (Math.PI / 2)), 2);
+        const scale = 1 + maxScaleDelta * w;
+        const liftY = maxLift * w;
+        btn.style.transform = `translate3d(0, ${liftY.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+      }
+    }
+
+    tooltipLeftRef.current = res.clampedTooltipX;
+    if (tooltipRef.current) {
+      tooltipRef.current.style.transform = `translate3d(${res.clampedTooltipX.toFixed(1)}px, 0, 0) translateX(-50%)`;
+    }
+    if (hoveredIdRef.current !== res.closestId) {
+      hoveredIdRef.current = res.closestId;
+      setScrubHoveredId(res.closestId);
+    }
   };
 
-  const hoveredTab = waveState ? tabs.find((t) => t.id === waveState.hoveredId) || null : null;
+  const scheduleWaveUpdate = (clientX: number) => {
+    pendingClientXRef.current = clientX;
+    if (rafPendingRef.current !== null) return;
+    rafPendingRef.current = window.requestAnimationFrame(() => {
+      rafPendingRef.current = null;
+      const cx = pendingClientXRef.current;
+      if (cx === null || (!scrubActiveRef.current && !isScrubbingRef.current)) return;
+      applyWaveToDomFromClientX(cx);
+    });
+  };
+
+  const hoveredTab = scrubHoveredId ? tabs.find((t) => t.id === scrubHoveredId) || null : null;
 
   return (
     <div
@@ -539,12 +384,13 @@ export const LiquidGlassDock = <T extends string>({
           rapidDistanceRef.current += stepDx;
         }
 
-        const candidate = computeWaveFromClientX(x);
+        const candidate = findHoveredTabAtClientX(x);
         if (candidate) {
-          crossedIdsRef.current.add(String(candidate.hoveredId));
+          crossedIdsRef.current.add(String(candidate.closestId));
         }
 
-        const isMouseDragging = (e.buttons & 1) === 1 && Math.abs(x - (desktopOriginXRef.current ?? x)) >= 20;
+        const isMouseDragging =
+          (e.buttons & 1) === 1 && Math.abs(x - (desktopOriginXRef.current ?? x)) >= 20;
         const isRapidMultiTabScrub =
           crossedIdsRef.current.size >= 2 &&
           rapidDistanceRef.current >= 24 &&
@@ -567,7 +413,8 @@ export const LiquidGlassDock = <T extends string>({
         touchStartXRef.current = e.touches[0].clientX;
         isScrubbingRef.current = false;
         scrubActiveRef.current = false;
-        setWaveState(null);
+        hoveredIdRef.current = null;
+        setScrubHoveredId(null);
       }}
       onTouchMove={(e) => {
         if (e.touches.length !== 1 || touchStartXRef.current === null) return;
@@ -581,8 +428,8 @@ export const LiquidGlassDock = <T extends string>({
         }
       }}
       onTouchEnd={() => {
-        if (isScrubbingRef.current && waveState?.hoveredId) {
-          onSelect(waveState.hoveredId);
+        if (isScrubbingRef.current && hoveredIdRef.current) {
+          onSelect(hoveredIdRef.current);
         }
         clearWaveAndTooltip();
       }}
@@ -594,49 +441,43 @@ export const LiquidGlassDock = <T extends string>({
       }
     >
       {/* Floating Translucent Liquid Glass Scrub-Only Pill Label (Never Shown on Single Tap/Click) */}
-      <AnimatePresence>
-        {hoveredTab && (
-          <motion.div
-            key={`dock-tip-${mode}`}
-            data-testid={`dock-scrub-tooltip-${mode}`}
-            initial={{ opacity: 0, scale: 0.88, x: '-50%', y: mode === 'mobile' ? 6 : -6 }}
-            animate={{
-              opacity: 1,
-              scale: 1,
-              x: '-50%',
-              y: 0,
-              left: waveState?.tooltipX ?? 0,
-            }}
-            exit={{ opacity: 0, scale: 0.88, x: '-50%', y: mode === 'mobile' ? 4 : -4 }}
-            transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-            className={`pointer-events-none absolute ${
-              mode === 'mobile' ? 'bottom-[calc(100%+10px)]' : 'top-[calc(100%+9px)]'
-            } z-50 px-3 py-1 rounded-full ${hoveredTab.pillClass} text-[11px] font-bold whitespace-nowrap shadow-lg`}
+      {hoveredTab && (
+        <div
+          ref={(el) => {
+            tooltipRef.current = el;
+            if (el) {
+              el.style.transform = `translate3d(${tooltipLeftRef.current.toFixed(1)}px, 0, 0) translateX(-50%)`;
+            }
+          }}
+          data-testid={`dock-scrub-tooltip-${mode}`}
+          className={`pointer-events-none absolute left-0 ${
+            mode === 'mobile' ? 'bottom-[calc(100%+10px)]' : 'top-[calc(100%+9px)]'
+          } z-50 will-change-transform`}
+        >
+          <div
+            className={`px-3 py-1 rounded-full ${hoveredTab.pillClass} text-[11px] font-bold whitespace-nowrap shadow-lg`}
           >
             {hoveredTab.fullLabel || hoveredTab.label}
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </div>
+        </div>
+      )}
 
       {tabs.map((tab) => {
         const IconComp = tab.icon;
         const isActive = activeId === tab.id;
-        const { scale, liftY } = getScrubMetrics(tab.id);
 
         if (mode === 'mobile') {
           return (
-            <motion.button
+            <button
               key={tab.id}
               ref={(el) => {
                 itemRefs.current[tab.id] = el;
               }}
-              animate={{ scale, y: liftY }}
-              transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
               type="button"
               aria-label={tab.label}
               aria-current={isActive ? 'page' : undefined}
               onClick={() => onSelect(tab.id)}
-              className={`gpu-dock-item relative isolate h-10 rounded-full flex items-center justify-center text-xs transition-colors z-10 group shrink-0 origin-bottom ${
+              className={`gpu-dock-item relative isolate h-10 rounded-full flex items-center justify-center text-xs transition-[transform,color] duration-150 ease-out z-10 group shrink-0 origin-bottom ${
                 isActive
                   ? `flex-[2.2] px-3 gap-1.5 ${tab.activeTextClass}`
                   : 'flex-1 px-2 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
@@ -645,7 +486,7 @@ export const LiquidGlassDock = <T extends string>({
               {isActive && (
                 <motion.span
                   layoutId={layoutId}
-                  transition={{ type: 'spring', stiffness: 440, damping: 32, mass: 0.8 }}
+                  transition={{ type: 'spring', stiffness: 460, damping: 32, mass: 0.78 }}
                   className={`absolute inset-0 rounded-full -z-10 pointer-events-none ${tab.pillClass}`}
                 />
               )}
@@ -654,27 +495,25 @@ export const LiquidGlassDock = <T extends string>({
                 <motion.span
                   initial={{ opacity: 0, x: -4 }}
                   animate={{ opacity: 1, x: 0 }}
-                  transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                  transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
                   className="truncate leading-none whitespace-nowrap pointer-events-none"
                 >
                   {tab.label}
                 </motion.span>
               )}
-            </motion.button>
+            </button>
           );
         }
 
         return (
-          <motion.button
+          <button
             key={tab.id}
             ref={(el) => {
               itemRefs.current[tab.id] = el;
             }}
-            animate={{ scale, y: liftY }}
-            transition={{ type: 'spring', stiffness: 480, damping: 30, mass: 0.78 }}
             type="button"
             onClick={() => onSelect(tab.id)}
-            className={`relative isolate px-2.5 xl:px-3 py-1.5 rounded-full transition-colors flex items-center gap-1 lg:gap-1.5 whitespace-nowrap shrink-0 z-10 group ${
+            className={`gpu-dock-item relative isolate px-2.5 xl:px-3 py-1.5 rounded-full transition-[transform,color] duration-150 ease-out flex items-center gap-1 lg:gap-1.5 whitespace-nowrap shrink-0 z-10 group ${
               isActive
                 ? tab.activeTextClass
                 : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
@@ -683,7 +522,7 @@ export const LiquidGlassDock = <T extends string>({
             {isActive && (
               <motion.span
                 layoutId={layoutId}
-                transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.85 }}
+                transition={{ type: 'spring', stiffness: 440, damping: 32, mass: 0.82 }}
                 className={`absolute inset-0 rounded-full -z-10 pointer-events-none ${tab.pillClass}`}
               />
             )}
@@ -695,7 +534,7 @@ export const LiquidGlassDock = <T extends string>({
             <span className="hidden 2xl:inline pointer-events-none">
               {tab.fullLabel || tab.label}
             </span>
-          </motion.button>
+          </button>
         );
       })}
     </div>
@@ -1061,7 +900,7 @@ export const LiquidSwitchPill: React.FC<{
         aria-checked={checked}
         aria-label={ariaLabel || label || 'Toggle option'}
         onClick={() => onChange(!checked)}
-        className={`relative isolate w-10 h-5.5 rounded-full border p-0.5 transition-colors shrink-0 backdrop-blur-md ${
+        className={`relative isolate w-10 h-5.5 rounded-full border p-0.5 transition-colors shrink-0 ${
           checked
             ? `${activeBg} shadow-xs`
             : 'glass-well border-slate-300/80 dark:border-slate-700'
@@ -1209,11 +1048,17 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
   );
 
+  const [openInfoSection, setOpenInfoSection] = useState<'guide' | 'privacy' | 'terms' | null>(null);
+
   useEffect(() => {
     const onResize = () => setIsMobileViewport(window.innerWidth < 768);
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
+
+  useEffect(() => {
+    if (!isOpen) setOpenInfoSection(null);
+  }, [isOpen]);
 
   const resolvedThemeMode: ThemeMode = themeMode ?? (isDark ? 'dark' : 'light');
 
@@ -1228,7 +1073,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     platformMode === 'apk'
       ? 'Android App · Offline Ready'
       : platformMode === 'twa'
-      ? 'Android APK · True TWA'
+      ? 'Android App · TWA'
       : platformMode === 'pwa'
       ? 'Installed PWA App'
       : 'Web Workstation';
@@ -1248,21 +1093,21 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
+            transition={{ duration: 0.16 }}
             onWheel={(e) => e.stopPropagation()}
             onTouchMove={(e) => e.preventDefault()}
-            className="fixed inset-0 bg-slate-950/65 backdrop-blur-[2px] scroll-lock-backdrop"
+            className="fixed inset-0 bg-slate-950/60 scroll-lock-backdrop"
             onClick={onClose}
           />
           <motion.aside
             initial={isMobileViewport ? { y: '100%' } : { x: '100%' }}
             animate={isMobileViewport ? { y: 0 } : { x: 0 }}
             exit={isMobileViewport ? { y: '100%' } : { x: '100%' }}
-            transition={{ type: 'spring', stiffness: 400, damping: 36 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
             onWheel={(e) => e.stopPropagation()}
             className={
               isMobileViewport
-                ? 'relative z-10 w-full max-w-lg max-h-[86dvh] rounded-t-2xl glass-panel glass-specular border-t flex flex-col shadow-2xl overflow-hidden overscroll-contain'
+                ? 'relative z-10 w-full max-w-lg max-h-[90dvh] rounded-t-2xl glass-panel glass-specular border-t flex flex-col shadow-2xl overflow-hidden overscroll-contain'
                 : 'relative z-10 w-full max-w-[360px] h-full max-h-[100dvh] glass-panel glass-specular border-l flex flex-col shadow-2xl overflow-hidden overscroll-contain'
             }
           >
@@ -1297,7 +1142,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             {/* Body */}
             <div
               onWheel={(e) => e.stopPropagation()}
-              className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 space-y-3"
+              className="flex-1 min-h-0 overflow-y-auto overscroll-contain -webkit-overflow-scrolling-touch p-3 space-y-2.5"
             >
               {/* Identity Profile Hero Card */}
               <div className="p-3.5 glass-card glass-specular rounded-2xl space-y-3" data-testid="profile-hero-card">
@@ -1578,7 +1423,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       aria-checked={completionAlertsEnabled}
                       onClick={onToggleCompletionAlerts}
                       aria-label="Toggle Completion Alerts"
-                      className={`relative isolate w-11 h-6 rounded-full border p-0.5 transition-colors backdrop-blur-md shrink-0 ${
+                      className={`relative isolate w-11 h-6 rounded-full border p-0.5 transition-colors shrink-0 ${
                         completionAlertsEnabled
                           ? 'bg-emerald-500/90 border-emerald-400/50 shadow-xs'
                           : 'glass-well border-slate-300/80 dark:border-slate-700'
@@ -1622,13 +1467,138 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               </div>
 
               {/* Architecture Overview Badge */}
-              <div className="p-3 glass-well rounded-2xl flex items-center gap-2.5">
+              <div className="p-2.5 glass-well rounded-2xl flex items-center gap-2.5">
                 <AnimatedCircularIcon icon={Sparkles} tone="indigo" size="sm" />
                 <div className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
                   <span className="font-bold text-slate-900 dark:text-white">
                     {totalToolsCount} Local Studio Tools
                   </span>{' '}
-                  — 100% browser WASM &amp; Web Worker processing.
+                  — 100% on-device WASM &amp; Web Worker processing.
+                </div>
+              </div>
+
+              {/* Collapsible Guide & Legal Section (All headings collapsed cleanly by default) */}
+              <div className="space-y-1.5" data-testid="settings-help-legal-section">
+                <div className="text-[11px] font-mono uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold px-1">
+                  About, Help &amp; Legal
+                </div>
+                <div className="glass-card rounded-2xl divide-y divide-slate-200/70 dark:divide-slate-800 overflow-hidden">
+                  {/* 1. How to Use FileWorks */}
+                  <div>
+                    <button
+                      type="button"
+                      aria-expanded={openInfoSection === 'guide'}
+                      onClick={() =>
+                        setOpenInfoSection((cur) => (cur === 'guide' ? null : 'guide'))
+                      }
+                      data-testid="settings-heading-guide"
+                      className="w-full p-2.5 flex items-center justify-between gap-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors text-left"
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-7 h-7 rounded-full glass-well flex items-center justify-center shrink-0">
+                          <BookOpen className="w-3.5 h-3.5 text-blue-500" />
+                        </span>
+                        <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                          How to Use FileWorks
+                        </span>
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${
+                          openInfoSection === 'guide' ? 'rotate-180 text-blue-500' : ''
+                        }`}
+                      />
+                    </button>
+                    {openInfoSection === 'guide' && (
+                      <div className="px-3 pb-3 pt-1 text-[11px] text-slate-600 dark:text-slate-300 space-y-1.5 leading-relaxed border-t border-slate-100 dark:border-slate-800/70">
+                        <p>
+                          <strong className="text-slate-900 dark:text-white">PDF &amp; Image Studios:</strong> Pick any tool from the sidebar or Catalog, drop or select local files, adjust options, and execute right on your device.
+                        </p>
+                        <p>
+                          <strong className="text-slate-900 dark:text-white">Offline Local Privacy:</strong> Document merges, conversions, image filters, QR/steganography, and calculators process locally inside your device memory—zero files are sent to any server.
+                        </p>
+                        <p>
+                          <strong className="text-slate-900 dark:text-white">Guest Preview vs. Logged-In Downloads:</strong> Guest Mode unlocks full visual previews of every screen and workbench. Sign in with Google or Email anytime to download, save, export, copy outputs, or sync favorites.
+                        </p>
+                        <p>
+                          <strong className="text-slate-900 dark:text-white">Gestures:</strong> Swipe left/right cleanly between studio sections (PDF ↔ Image ↔ Calc ↔ Flows ↔ Logs), tap bottom bar tabs to glide cleanly, or slide your finger across the bottom dock to scrub-preview sections.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 2. Privacy Policy */}
+                  <div>
+                    <button
+                      type="button"
+                      aria-expanded={openInfoSection === 'privacy'}
+                      onClick={() =>
+                        setOpenInfoSection((cur) => (cur === 'privacy' ? null : 'privacy'))
+                      }
+                      data-testid="settings-heading-privacy"
+                      className="w-full p-2.5 flex items-center justify-between gap-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors text-left"
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-7 h-7 rounded-full glass-well flex items-center justify-center shrink-0">
+                          <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
+                        </span>
+                        <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                          Privacy Policy
+                        </span>
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${
+                          openInfoSection === 'privacy' ? 'rotate-180 text-emerald-500' : ''
+                        }`}
+                      />
+                    </button>
+                    {openInfoSection === 'privacy' && (
+                      <div className="px-3 pb-3 pt-1 text-[11px] text-slate-600 dark:text-slate-300 space-y-1.5 leading-relaxed border-t border-slate-100 dark:border-slate-800/70">
+                        <p>
+                          <strong className="text-slate-900 dark:text-white">Zero File Uploads:</strong> All core PDF, Image, Data/Art, and Calculator tools run locally in your browser or offline Capacitor container. Your source documents and processed images stay strictly on your device.
+                        </p>
+                        <p>
+                          <strong className="text-slate-900 dark:text-white">Firebase Auth &amp; Profile Storage:</strong> When signed in, your UID, name, email, and avatar are managed via Firebase Authentication solely to isolate and sync your theme preference, pinned tools, recent history, and custom presets. Guest sessions store no personal profile and wipe cleanly on exit.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 3. Terms & Conditions */}
+                  <div>
+                    <button
+                      type="button"
+                      aria-expanded={openInfoSection === 'terms'}
+                      onClick={() =>
+                        setOpenInfoSection((cur) => (cur === 'terms' ? null : 'terms'))
+                      }
+                      data-testid="settings-heading-terms"
+                      className="w-full p-2.5 flex items-center justify-between gap-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors text-left"
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-7 h-7 rounded-full glass-well flex items-center justify-center shrink-0">
+                          <FileText className="w-3.5 h-3.5 text-indigo-500" />
+                        </span>
+                        <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                          Terms &amp; Conditions
+                        </span>
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${
+                          openInfoSection === 'terms' ? 'rotate-180 text-indigo-500' : ''
+                        }`}
+                      />
+                    </button>
+                    {openInfoSection === 'terms' && (
+                      <div className="px-3 pb-3 pt-1 text-[11px] text-slate-600 dark:text-slate-300 space-y-1.5 leading-relaxed border-t border-slate-100 dark:border-slate-800/70">
+                        <p>
+                          <strong className="text-slate-900 dark:text-white">License &amp; Acceptable Use:</strong> FileWorks is provided on an &ldquo;as is&rdquo; basis for lawful document, image, and utility workflows across Web, PWA, and standalone Android APK builds.
+                        </p>
+                        <p>
+                          <strong className="text-slate-900 dark:text-white">User Responsibility:</strong> You retain full ownership and responsibility for any files processed with FileWorks and should keep backups of critical original documents before running destructive batch edits.
+                        </p>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
@@ -1721,7 +1691,7 @@ export const LogoRadialRevealOverlay: React.FC<{
       {/* Centered Logo Container: Strictly center-locked on the 56px emblem box so flight lands pixel-exact */}
       <div className="fixed inset-0 flex items-center justify-center pointer-events-none">
         <motion.div
-          initial={{ x: 0, y: 0, scale: 1.18, opacity: 0 }}
+          initial={{ x: 0, y: 0, scale: 1.15, opacity: 0 }}
           animate={
             isFlying
               ? {
@@ -1733,18 +1703,18 @@ export const LogoRadialRevealOverlay: React.FC<{
               : {
                   x: 0,
                   y: 0,
-                  scale: 1.12,
+                  scale: 1.08,
                   opacity: 1,
                 }
           }
           transition={
             isFlying
               ? {
-                  duration: 0.82,
+                  duration: 0.72,
                   ease: [0.22, 1, 0.36, 1],
-                  opacity: { times: [0, 0.86, 1], duration: 0.82 },
+                  opacity: { times: [0, 0.86, 1], duration: 0.72 },
                 }
-              : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }
+              : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }
           }
           onAnimationComplete={() => {
             if (isFlying) {
@@ -1764,7 +1734,7 @@ export const LogoRadialRevealOverlay: React.FC<{
           <FileWorksLogo size="xl" animateEntrance={!isFlying} isLoading={!isFlying} />
           <motion.span
             animate={{ opacity: isFlying ? 0 : 1, y: isFlying ? -4 : 0 }}
-            transition={{ duration: 0.16, ease: 'easeOut' }}
+            transition={{ duration: 0.14, ease: 'easeOut' }}
             className="pointer-events-none absolute top-[calc(100%+10px)] left-1/2 -translate-x-1/2 text-xs font-extrabold tracking-tight font-display text-slate-900 dark:text-white whitespace-nowrap"
           >
             FileWorks

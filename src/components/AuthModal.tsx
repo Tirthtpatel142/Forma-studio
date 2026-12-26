@@ -1087,7 +1087,7 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
-            className="absolute inset-0 z-40 bg-white/92 dark:bg-slate-950/92 backdrop-blur-sm flex flex-col items-center justify-center gap-3 p-6 text-center"
+            className="absolute inset-0 z-40 bg-white/95 dark:bg-slate-950/95 flex flex-col items-center justify-center gap-3 p-6 text-center"
           >
             {authStage === 'waiting' ? (
               <>
@@ -1226,7 +1226,7 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
           Sliding Theme-Tinted Liquid Glass Overlay Panel (Right <-> Left)
          ================================================================= */}
       {mode === 'fullscreen-gate' && (
-        <div className="hidden md:grid md:grid-cols-2 relative min-h-[536px]">
+        <div className="hidden auth-split-grid md:grid md:grid-cols-2 relative min-h-[536px]">
           {/* Left Form Slot: Sign In / Forgot Password */}
           <div
             aria-hidden={activeTab === 'signup'}
@@ -1372,7 +1372,7 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
       <div
         onWheel={(e) => e.stopPropagation()}
         onTouchMove={(e) => e.preventDefault()}
-        className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-[2px] scroll-lock-backdrop"
+        className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-slate-950/72 scroll-lock-backdrop"
         role="dialog"
         aria-modal="true"
         aria-label="FileWorks Authentication"
@@ -1418,7 +1418,7 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
           testIdPrefix="login-theme-bubble"
         />
 
-        <div className="relative z-10 w-full flex flex-col items-center my-auto px-3 py-12 sm:px-6">
+        <div className="relative z-10 w-full flex flex-col items-center auth-scroll-frame px-3 py-10 sm:px-6">
           {/* Phase 1 Brand Reveal Strip */}
           <motion.div
             initial={{ opacity: 0, y: -8, scale: 0.94 }}
@@ -1442,25 +1442,6 @@ export const AuthModal: React.FC<AuthGateOrModalProps> = ({
 
           {/* Centered Compact Split-Card Auth Interface */}
           <div className="w-full flex justify-center">{authCardBody}</div>
-
-          {/* Minimal Single-Line Footer (Zero Extra Bloat Below) */}
-          <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2.5 text-[11px] text-slate-500 dark:text-slate-400 font-mono">
-            <span>100% Local Processing</span>
-            <span aria-hidden="true">·</span>
-            <a
-              href="./privacy.html"
-              className="hover:text-blue-600 dark:hover:text-blue-400 hover:underline transition-colors"
-            >
-              Privacy Policy
-            </a>
-            <span aria-hidden="true">·</span>
-            <a
-              href="./terms.html"
-              className="hover:text-blue-600 dark:hover:text-blue-400 hover:underline transition-colors"
-            >
-              Terms of Service
-            </a>
-          </div>
         </div>
       </div>
     </div>
